@@ -142,6 +142,7 @@ class StatusListCredentialGeneratorTest {
     private static StatusList revokedAtIndex(ProfileId profile, int index) {
         StatusList list = StatusList.Builder.newInstance()
                 .id("list-1")
+                .participantContextId("default")
                 .url(URL)
                 .issuerDid(ISSUER_DID)
                 .statusPurpose("revocation")

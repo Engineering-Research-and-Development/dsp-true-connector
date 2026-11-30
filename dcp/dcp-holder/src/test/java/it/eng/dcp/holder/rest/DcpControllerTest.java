@@ -137,8 +137,8 @@ class DcpControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREDENTIAL_MESSAGE))
                 .andExpect(status().isUnauthorized());
-        verify(holderService, never()).processIssuedCredentials(any(), anyString());
-        verify(holderService, never()).processRejectedCredentials(any());
+        verify(holderService, never()).processIssuedCredentials(any(), anyString(), any());
+        verify(holderService, never()).processRejectedCredentials(any(), any());
     }
 
     @Test
@@ -152,8 +152,8 @@ class DcpControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREDENTIAL_MESSAGE))
                 .andExpect(status().isUnauthorized());
-        verify(holderService, never()).processIssuedCredentials(any(), anyString());
-        verify(holderService, never()).processRejectedCredentials(any());
+        verify(holderService, never()).processIssuedCredentials(any(), anyString(), any());
+        verify(holderService, never()).processRejectedCredentials(any(), any());
     }
 
     @Test

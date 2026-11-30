@@ -87,7 +87,7 @@ public class PresentationService {
         log.info("Scope enforcement - requested: {}, authorized: {}, effective: {}",
                 requestedScopes, authorizedScopes, effectiveScopes);
 
-        List<VerifiableCredential> fetched = fetchCredentialsByScopes(holderDid, effectiveScopes);
+        List<VerifiableCredential> fetched = fetchCredentialsByScopes(participant.id(), holderDid, effectiveScopes);
         return buildPresentationResponse(fetched, participant);
     }
 
@@ -194,11 +194,13 @@ public class PresentationService {
      * executes both queries if needed, and combines the results. Every query is constrained to
      * {@code holderDid}, so an ID scope cannot reach another holder's credential.
      *
+     * @param participantContextId The participant that owns the credentials
      * @param holderDid The DID of the holder whose credentials may be returned
      * @param scopes The effective scopes to query
      * @return Combined list of credentials matching the scopes
      */
-    private List<VerifiableCredential> fetchCredentialsByScopes(String holderDid, List<String> scopes) {
+    private List<VerifiableCredential> fetchCredentialsByScopes(String participantContextId, String holderDid,
+                                                                 List<String> scopes) {
         if (scopes == null || scopes.isEmpty() || holderDid == null || holderDid.isBlank()) {
             return List.of();
         }
@@ -223,13 +225,15 @@ public class PresentationService {
         // Query by types if present
         if (!credentialTypes.isEmpty()) {
             log.debug("Querying credentials by types: {}", credentialTypes);
-            results.addAll(credentialRepository.findByHolderDidInAndCredentialTypeIn(holderDids, credentialTypes));
+            results.addAll(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(
+                    participantContextId, holderDids, credentialTypes));
         }
 
         // Query by IDs if present
         if (!credentialIds.isEmpty()) {
             log.debug("Querying credentials by IDs: {}", credentialIds);
-            results.addAll(credentialRepository.findByHolderDidInAndIdIn(holderDids, credentialIds));
+            results.addAll(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(
+                    participantContextId, holderDids, credentialIds));
         }
 
         return results;
@@ -280,7 +284,7 @@ public class PresentationService {
      *
      * @param scopes The scopes to parse (may be null)
      * @return List of credential types or IDs, or null if input is null
-     * @deprecated Use {@link #fetchCredentialsByScopes(List)} which properly handles type vs id aliases
+     * @deprecated Use {@link #fetchCredentialsByScopes(String, String, List)} which handles type vs id aliases
      */
     @Deprecated
     private List<String> parseScopesToCredentialTypes(List<String> scopes) {

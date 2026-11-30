@@ -24,6 +24,7 @@ import java.util.Map;
 public class CredentialIssuanceService {
 
     private final IssuerProperties issuerProperties;
+    private final IssuerIdentity issuerIdentity;
     private final CredentialGeneratorFactory credentialGeneratorFactory;
     private final StatusListService statusListService;
     private final ProfileExtractor profileExtractor = new ProfileExtractor();
@@ -34,6 +35,7 @@ public class CredentialIssuanceService {
                                      StatusListService statusListService,
                                      CredentialMetadataConfigLoader credentialMetadataConfigLoader) {
         this.issuerProperties = issuerProperties;
+        this.issuerIdentity = issuerIdentity;
         this.statusListService = statusListService;
         this.credentialMetadataConfigLoader = credentialMetadataConfigLoader;
 
@@ -214,7 +216,8 @@ public class CredentialIssuanceService {
 //        var profile = context.getProfileId();
         if (profile == ProfileId.VC11_SL2021_JWT || profile == ProfileId.VC20_BSSL_JWT) {
             StatusListService.StatusListEntry entry = statusListService.allocateStatusEntry(
-                    issuerProperties.getConnectorDid(), StatusListService.REVOCATION_PURPOSE, profile);
+                    issuerIdentity.participant().id(), issuerProperties.getConnectorDid(),
+                    StatusListService.REVOCATION_PURPOSE, profile);
             return credentialGeneratorFactory
                     .createGeneratorWithStatus(credentialType)
                     .generateCredential(context, entry.statusListCredential(), entry.index());

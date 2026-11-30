@@ -52,7 +52,7 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
         List<PublishedKey> keys = new ArrayList<>();
         KeyPair active = keyService.loadKeyPairWithActiveAlias(didDocumentConfig);
         keys.add(toPublishedKey(active, true));
-        for (KeyMetadata retired : keyMetadataService.getRecentlyRetiredKeys(properties.getKeyGracePeriod())) {
+        for (KeyMetadata retired : keyMetadataService.getRecentlyRetiredKeys(participant.id(), properties.getKeyGracePeriod())) {
             try {
                 keys.add(toPublishedKey(keyService.loadKeyPair(didDocumentConfig, retired.getAlias()), false));
             } catch (RuntimeException e) {

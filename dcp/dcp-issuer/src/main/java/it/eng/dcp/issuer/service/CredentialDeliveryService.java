@@ -75,7 +75,8 @@ public class CredentialDeliveryService {
             return false;
         }
 
-        CredentialRequest request = requestRepository.findByIssuerPid(issuerPid)
+        CredentialRequest request = requestRepository.findByParticipantContextIdAndIssuerPid(
+                        issuerIdentity.participant().id(), issuerPid)
                 .orElseThrow(() -> new IllegalArgumentException("Credential request not found: " + issuerPid));
 
         if (request.getStatus() == CredentialStatus.ISSUED) {
@@ -129,6 +130,7 @@ public class CredentialDeliveryService {
                 // Update the existing request by preserving its id
                 request = CredentialRequest.Builder.newInstance()
                         .id(request.getId())
+                        .participantContextId(request.getParticipantContextId())
                         .issuerPid(request.getIssuerPid())
                         .holderPid(request.getHolderPid())
                         .holderDid(request.getHolderDid())
@@ -136,7 +138,7 @@ public class CredentialDeliveryService {
                         .status(CredentialStatus.ISSUED)
                         .createdAt(request.getCreatedAt())
                         .build();
-                requestRepository.save(request);
+                requestRepository.saveForParticipant(request.getParticipantContextId(), request);
 
                     List<String> credentialTypes = credentials.stream()
                             .map(CredentialMessage.CredentialContainer::getCredentialType)
@@ -190,7 +192,8 @@ public class CredentialDeliveryService {
             return false;
         }
 
-        CredentialRequest request = requestRepository.findByIssuerPid(issuerPid)
+        CredentialRequest request = requestRepository.findByParticipantContextIdAndIssuerPid(
+                        issuerIdentity.participant().id(), issuerPid)
                 .orElseThrow(() -> new IllegalArgumentException("Credential request not found: " + issuerPid));
 
         if (request.getStatus() == CredentialStatus.ISSUED) {
@@ -238,6 +241,7 @@ public class CredentialDeliveryService {
                     // Update the existing request by preserving its MongoDB id
                     request = CredentialRequest.Builder.newInstance()
                             .id(request.getId())
+                            .participantContextId(request.getParticipantContextId())
                             .issuerPid(request.getIssuerPid())
                             .holderPid(request.getHolderPid())
                             .holderDid(request.getHolderDid())
@@ -246,7 +250,7 @@ public class CredentialDeliveryService {
                             .rejectionReason(rejectionReason)
                             .createdAt(request.getCreatedAt())
                             .build();
-                    requestRepository.save(request);
+                    requestRepository.saveForParticipant(request.getParticipantContextId(), request);
 
                     auditPublisher.publishEvent(
                             DcpAuditEventType.CREDENTIAL_DENIED,

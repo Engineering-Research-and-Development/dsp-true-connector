@@ -25,14 +25,16 @@ public class KeyMetadataService {
     /**
      * Saves new key metadata and archives the previous active key.
      *
-     * @param alias The alias of the new key
+     * @param participantContextId the owning participant context identifier
+     * @param alias                The alias of the new key
      * @return The saved KeyMetadata
      */
-    public KeyMetadata saveNewKeyMetadata(String alias) {
+    public KeyMetadata saveNewKeyMetadata(String participantContextId, String alias) {
         // Mark previous active key as inactive and archived (preserve its id for revocation checks)
-        repository.findByActiveTrue().ifPresent(meta -> {
+        repository.findByParticipantContextIdAndActiveTrue(participantContextId).ifPresent(meta -> {
             KeyMetadata archived = KeyMetadata.Builder.newInstance()
                     .id(meta.getId())
+                    .participantContextId(meta.getParticipantContextId())
                     .alias(meta.getAlias())
                     .createdAt(meta.getCreatedAt())
                     .active(false)
@@ -44,6 +46,7 @@ public class KeyMetadataService {
 
         // Create a brand new KeyMetadata with a fresh id
         KeyMetadata metadata = KeyMetadata.Builder.newInstance()
+                .participantContextId(participantContextId)
                 .alias(alias)
                 .createdAt(Instant.now())
                 .active(true)
@@ -53,33 +56,36 @@ public class KeyMetadataService {
     }
 
     /**
-     * Retrieves the currently active key metadata.
+     * Retrieves the currently active key metadata for the given participant context.
      *
+     * @param participantContextId the owning participant context identifier
      * @return Optional containing the active KeyMetadata, or empty if none exists
      */
-    public Optional<KeyMetadata> getActiveKeyMetadata() {
-        return repository.findByActiveTrue();
+    public Optional<KeyMetadata> getActiveKeyMetadata(String participantContextId) {
+        return repository.findByParticipantContextIdAndActiveTrue(participantContextId);
     }
 
     /**
-     * Retrieves key metadata by alias.
+     * Retrieves key metadata by alias for the given participant context.
      *
-     * @param alias The key alias to search for
+     * @param participantContextId the owning participant context identifier
+     * @param alias                 The key alias to search for
      * @return Optional containing the KeyMetadata, or empty if not found
      */
-    public Optional<KeyMetadata> getKeyMetadataByAlias(String alias) {
-        return repository.findByAlias(alias);
+    public Optional<KeyMetadata> getKeyMetadataByAlias(String participantContextId, String alias) {
+        return repository.findByParticipantContextIdAndAlias(participantContextId, alias);
     }
 
     /**
-     * Retrieves the keys that were retired within the given grace period.
+     * Retrieves the keys that were retired within the given grace period, for the given participant context.
      *
-     * @param gracePeriod how long a retired key counts as recently retired
+     * @param participantContextId the owning participant context identifier
+     * @param gracePeriod           how long a retired key counts as recently retired
      * @return the archived keys whose retirement is not older than the grace period, most recent first
      */
-    public List<KeyMetadata> getRecentlyRetiredKeys(Duration gracePeriod) {
+    public List<KeyMetadata> getRecentlyRetiredKeys(String participantContextId, Duration gracePeriod) {
         Instant threshold = Instant.now().minus(gracePeriod);
-        return repository.findByArchivedTrue().stream()
+        return repository.findByParticipantContextIdAndArchivedTrue(participantContextId).stream()
                 .filter(meta -> meta.getArchivedAt() != null && meta.getArchivedAt().isAfter(threshold))
                 .sorted((a, b) -> b.getArchivedAt().compareTo(a.getArchivedAt()))
                 .toList();

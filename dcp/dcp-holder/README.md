@@ -88,6 +88,16 @@ All these beans are automatically available for `@Autowired` injection:
 
 See [IMPLEMENTATION_SUMMARY.md](./IMPLEMENTATION_SUMMARY.md#available-dcp-beans) for the complete list.
 
+## Participant-scoped persistence
+
+`VerifiableCredential`, `CredentialStatusRecord` and `ConsentRecord` each carry a required
+`participantContextId`; `VerifiableCredentialRepository` and `CredentialStatusRepository` scope every
+finder by it (no unscoped `findAll`), and the in-memory `ConsentService` store is keyed by it as well.
+`it.eng.dcp.common.migration.ParticipantContextMigration` backfills `default` on legacy documents at
+startup and creates the compound indexes leading with `participantContextId` for this module's
+collections. `CachedStatusList` is the one exception: it is an in-memory cache of another issuer's
+public status-list document, never persisted, so it is not scoped.
+
 ## Presentation Query Authentication
 
 `POST /dcp/presentations/query` follows DCP v1.0.1 §5.3.1. The bearer token must be the Verifier's own

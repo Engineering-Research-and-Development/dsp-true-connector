@@ -85,6 +85,7 @@ class CredentialIssuanceServiceTest {
     @BeforeEach
     void setUp() throws JOSEException {
         testRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("holder-pid-456")
                 .holderDid(HOLDER_DID)
@@ -108,8 +109,12 @@ class CredentialIssuanceServiceTest {
         when(issuerProperties.getConnectorDid()).thenReturn("did:web:issuer.example.com");
         lenient().when(issuerIdentity.signingKey()).thenReturn(testSigningKey);
         lenient().when(issuerIdentity.did()).thenReturn("did:web:issuer.example.com");
+        lenient().when(issuerIdentity.participant()).thenReturn(
+                new it.eng.dcp.common.participant.ParticipantContext("default", "did:web:issuer.example.com",
+                        new it.eng.dcp.common.participant.SigningKeyReference("eckey.p12", "issuer"), List.of(),
+                        Map.of(), null, it.eng.dcp.common.participant.ParticipantState.ENABLED));
         // Always return a dummy status list entry for any call
-        lenient().when(statusListService.allocateStatusEntry(any(), any(), any()))
+        lenient().when(statusListService.allocateStatusEntry(any(), any(), any(), any()))
                 .thenReturn(new StatusListService.StatusListEntry("dummy-status-list-id", 0));
 
         // Remove default VC20 profile setup here. Each test must call setupCredentialConfigs explicitly.
@@ -145,6 +150,7 @@ class CredentialIssuanceServiceTest {
     @Test
     void generateCredentials_success_organizationCredential() {
         CredentialRequest orgRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("test-holder-pid")
                 .holderDid(HOLDER_DID)
@@ -166,6 +172,7 @@ class CredentialIssuanceServiceTest {
     @Test
     void generateCredentials_success_multipleCredentials() {
         CredentialRequest multiRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("did:web:example.com:holder")
                 .credentialIds(List.of("MembershipCredential", "OrganizationCredential"))
@@ -239,6 +246,7 @@ class CredentialIssuanceServiceTest {
     @DisplayName("Unknown credential ID is rejected instead of guessed")
     void generateCredentials_unknownCredentialId_rejected() {
         CredentialRequest unknownRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("holder-pid-456")
                 .holderDid(HOLDER_DID)
@@ -260,6 +268,7 @@ class CredentialIssuanceServiceTest {
         config.getSupported().add(credentialConfig("id-vc20", "MembershipCredential", "vc20-bssl/jwt"));
         when(credentialMetadataConfigLoader.credentialMetadataConfig()).thenReturn(config);
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("holder-pid-456")
                 .holderDid(HOLDER_DID)
@@ -280,6 +289,7 @@ class CredentialIssuanceServiceTest {
     @Test
     void generateCredentials_unknownCredentialType_generatesGeneric() {
         CredentialRequest customRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("did:web:example.com:holder")
                 .credentialIds(List.of("CustomCredential"))
@@ -395,6 +405,7 @@ class CredentialIssuanceServiceTest {
     @DisplayName("A request where one credential fails delivers none of them and names the failed one")
     void generateCredentials_mixedSuccessAndFailure_throwsAndReturnsNothing() throws JOSEException {
         CredentialRequest mixed = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-mixed")
                 .holderPid("holder-pid-456")
                 .holderDid(HOLDER_DID)

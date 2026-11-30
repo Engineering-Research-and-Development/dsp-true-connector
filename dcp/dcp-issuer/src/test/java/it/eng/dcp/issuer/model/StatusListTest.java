@@ -114,10 +114,19 @@ class StatusListTest {
     @DisplayName("The builder refuses a missing required field")
     void build_missingRequiredField_throws() {
         assertThrows(ValidationException.class, () -> validBuilder().id(null).build());
+        assertThrows(ValidationException.class, () -> validBuilder().participantContextId(null).build());
         assertThrows(ValidationException.class, () -> validBuilder().url(null).build());
         assertThrows(ValidationException.class, () -> validBuilder().issuerDid(null).build());
         assertThrows(ValidationException.class, () -> validBuilder().statusPurpose(null).build());
         assertThrows(ValidationException.class, () -> validBuilder().profile(null).build());
+    }
+
+    @Test
+    @DisplayName("The builder keeps the set participantContextId")
+    void build_keepsParticipantContextId() {
+        StatusList list = validBuilder().participantContextId("other-participant").build();
+
+        assertEquals("other-participant", list.getParticipantContextId());
     }
 
     private static StatusList newList(int size) {
@@ -127,6 +136,7 @@ class StatusListTest {
     private static StatusList.Builder validBuilder() {
         return StatusList.Builder.newInstance()
                 .id("list-1")
+                .participantContextId("default")
                 .url("http://issuer.example.com/issuer/status/list-1")
                 .issuerDid("did:web:issuer.example.com")
                 .statusPurpose("revocation")

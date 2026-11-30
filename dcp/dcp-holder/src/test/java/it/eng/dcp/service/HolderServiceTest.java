@@ -17,6 +17,7 @@ import it.eng.dcp.common.service.IssuerTrustService;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
 import it.eng.dcp.holder.model.CredentialStatusRecord;
+import it.eng.dcp.holder.model.VerifiableCredential;
 import it.eng.dcp.holder.repository.CredentialStatusRepository;
 import it.eng.dcp.holder.repository.VerifiableCredentialRepository;
 import it.eng.dcp.holder.service.CredentialIssuanceClient;
@@ -393,7 +394,7 @@ class HolderServiceTest {
 
         // Act & Assert
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> holderService.processIssuedCredentials(msg, "did:example:issuer"));
+                () -> holderService.processIssuedCredentials(msg, "did:example:issuer", participant));
 
         assertEquals("ISSUED status requires non-empty credentials array", exception.getMessage());
     }
@@ -406,7 +407,7 @@ class HolderServiceTest {
 
         // Act & Assert
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> holderService.processIssuedCredentials(msg, "did:example:issuer"));
+                () -> holderService.processIssuedCredentials(msg, "did:example:issuer", participant));
 
         assertEquals("ISSUED status requires non-empty credentials array", exception.getMessage());
     }
@@ -422,7 +423,7 @@ class HolderServiceTest {
         when(container.getFormat()).thenReturn(null); // null format → processCredentialContainer returns null → skipped
 
         // issuerTrustService should never be consulted when vc is null (format missing)
-        HolderService.CredentialReceptionResult result = holderService.processIssuedCredentials(msg, "did:example:issuer");
+        HolderService.CredentialReceptionResult result = holderService.processIssuedCredentials(msg, "did:example:issuer", participant);
 
         assertEquals(0, result.getSavedCount());
         assertEquals(1, result.getSkippedCount());
@@ -451,7 +452,7 @@ class HolderServiceTest {
                 .build();
 
         HolderService.CredentialReceptionResult result =
-                holderService.processIssuedCredentials(msg, "did:example:issuer");
+                holderService.processIssuedCredentials(msg, "did:example:issuer", participant);
 
         assertEquals(0, result.getSavedCount());
         assertEquals(1, result.getSkippedCount());
@@ -484,12 +485,14 @@ class HolderServiceTest {
 
         // Act
         HolderService.CredentialReceptionResult result =
-                holderService.processIssuedCredentials(msg, "did:example:issuer");
+                holderService.processIssuedCredentials(msg, "did:example:issuer", participant);
 
         // Assert
         assertEquals(1, result.getSavedCount());
         assertEquals(0, result.getSkippedCount());
-        verify(credentialRepository).save(any());
+        ArgumentCaptor<VerifiableCredential> credentialCaptor = ArgumentCaptor.forClass(VerifiableCredential.class);
+        verify(credentialRepository).save(credentialCaptor.capture());
+        assertEquals(participant.id(), credentialCaptor.getValue().getParticipantContextId());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
         verify(auditPublisher, atLeast(2)).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
@@ -506,11 +509,12 @@ class HolderServiceTest {
                   "issuerPid": "issuerPid", "status": "REJECTED" }
                 """, CredentialMessage.class);
 
-        holderService.processRejectedCredentials(msg);
+        holderService.processRejectedCredentials(msg, participant);
 
         ArgumentCaptor<CredentialStatusRecord> captor = ArgumentCaptor.forClass(CredentialStatusRecord.class);
         verify(credentialStatusRepository).save(captor.capture());
         assertEquals(CredentialStatus.REJECTED, captor.getValue().getStatus());
+        assertEquals(participant.id(), captor.getValue().getParticipantContextId());
         assertEquals("issuerPid", captor.getValue().getIssuerPid());
         assertNull(captor.getValue().getRejectionReason());
     }
@@ -532,7 +536,7 @@ class HolderServiceTest {
                 .build();
 
         // Act
-        HolderService.CredentialReceptionResult result = holderService.processRejectedCredentials(msg);
+        HolderService.CredentialReceptionResult result = holderService.processRejectedCredentials(msg, participant);
 
         // Assert
         assertNotNull(result);

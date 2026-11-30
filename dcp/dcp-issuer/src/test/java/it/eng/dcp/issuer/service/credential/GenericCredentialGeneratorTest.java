@@ -156,6 +156,7 @@ class GenericCredentialGeneratorTest {
 
     private CredentialGenerationContext createTestContext() {
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("test-issuer-pid")
                 .holderPid(HOLDER_PID)
                 .holderDid(HOLDER_DID)

@@ -70,6 +70,10 @@ The DID documents this library serves (`DidDocumentService`) list their key unde
 - An embedded verification method in a relationship is recognized by its `id` only. Its key is used only if the same method is also listed under `verificationMethod`. Otherwise the token is rejected.
 - When a `kid` matches no key of a cached DID document, the document is fetched again once (at most every 30 s per document), so a participant that has just rotated its key is accepted.
 
+### Participant-scoped persistence
+
+`KeyMetadata` and `DcpAuditEvent` (both in this module) each carry a required `participantContextId`. `KeyMetadataRepository`/`KeyMetadataService` scope every finder by it and `KeyMetadata.Builder.build()` rejects a missing value, like the other participant-scoped DCP models. `DcpAuditEvent.Builder.build()` instead defaults it to `ParticipantContext.DEFAULT_ID` when not set explicitly, because its many call sites across every DCP module still go through `DcpAuditEventPublisher`'s convenience method without a real participant ID — full per-event attribution is deferred to #428. `KeyService`'s own public API is unchanged — it still resolves the default participant's keys internally until per-participant key wiring (#427) lands. `it.eng.dcp.common.migration.ParticipantContextMigration` runs once at startup (`ApplicationReadyEvent`), backfilling `default` on any pre-existing document across all participant-scoped DCP collections (holder, issuer and common) that is missing the field, and (re)creating the compound indexes that lead with `participantContextId`. The migration is idempotent: re-running it is a no-op once every document already carries the field.
+
 ## Dependencies
 
 - **Jackson**: For JSON serialization/deserialization

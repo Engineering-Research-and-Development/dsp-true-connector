@@ -104,6 +104,7 @@ public class IssuerService {
         }
 
         CredentialRequest req = CredentialRequest.Builder.newInstance()
+                .participantContextId(issuerIdentity.participant().id())
                 .issuerPid("req-" + UUID.randomUUID())
                 .holderPid(msg.getHolderPid())
                 .holderDid(holderDid)
@@ -114,7 +115,7 @@ public class IssuerService {
                 .status(CredentialStatus.RECEIVED)
                 .createdAt(Instant.now())
                 .build();
-        CredentialRequest saved = requestRepository.save(req);
+        CredentialRequest saved = requestRepository.saveForParticipant(req.getParticipantContextId(), req);
 
         List<String> credentialIds = msg.getCredentials().stream()
                 .map(CredentialRequestMessage.CredentialReference::getId)
@@ -182,7 +183,7 @@ public class IssuerService {
         if (requestId == null || requestId.isBlank() || requesterDid == null || requesterDid.isBlank()) {
             return Optional.empty();
         }
-        return requestRepository.findByIssuerPid(requestId)
+        return requestRepository.findByParticipantContextIdAndIssuerPid(issuerIdentity.participant().id(), requestId)
                 .filter(request -> requesterDid.equals(request.getHolderDid()));
     }
 
