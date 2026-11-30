@@ -133,6 +133,23 @@ class DefaultParticipantKeyProviderTest {
     }
 
     @Test
+    @DisplayName("retired keys are looked up under the default context id even for a non-default configured participant id")
+    void publishedKeysUsesDefaultContextIdRegardlessOfParticipantId() throws Exception {
+        ParticipantContext customId = new ParticipantContext("custom-participant", DID, new SigningKeyReference("eckey.p12", "holder"),
+                List.of(), Map.of(), null, ParticipantState.ENABLED);
+        KeyPair active = newKeyPair();
+        when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
+        when(keyMetadataService.getRecentlyRetiredKeys("default", Duration.ofHours(24))).thenReturn(List.of());
+        when(keyService.getKidFromPublicKey(config, active)).thenReturn("new-kid");
+        when(keyService.convertPublicKeyToJWK(config, active)).thenReturn(Map.of("kid", "k"));
+
+        provider.publishedKeys(customId);
+
+        verify(keyMetadataService).getRecentlyRetiredKeys("default", Duration.ofHours(24));
+        verify(keyMetadataService, never()).getRecentlyRetiredKeys("custom-participant", Duration.ofHours(24));
+    }
+
+    @Test
     @DisplayName("a participant of another DID is rejected without touching any key")
     void foreignParticipantIsRejected() {
         ParticipantContext other = new ParticipantContext("other", "did:web:other", new SigningKeyReference("k", "a"),

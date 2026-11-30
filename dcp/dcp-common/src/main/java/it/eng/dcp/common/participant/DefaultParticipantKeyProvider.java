@@ -52,7 +52,11 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
         List<PublishedKey> keys = new ArrayList<>();
         KeyPair active = keyService.loadKeyPairWithActiveAlias(didDocumentConfig);
         keys.add(toPublishedKey(active, true));
-        for (KeyMetadata retired : keyMetadataService.getRecentlyRetiredKeys(participant.id(), properties.getKeyGracePeriod())) {
+        // Key metadata is not yet wired to a per-request participant context (see #427); KeyService
+        // reads/writes it under the single configured participant's default context id, so retired-key
+        // lookup must use the same id to find the keys KeyService actually persisted.
+        for (KeyMetadata retired : keyMetadataService.getRecentlyRetiredKeys(ParticipantContext.DEFAULT_ID,
+                properties.getKeyGracePeriod())) {
             try {
                 keys.add(toPublishedKey(keyService.loadKeyPair(didDocumentConfig, retired.getAlias()), false));
             } catch (RuntimeException e) {
