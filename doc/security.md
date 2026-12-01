@@ -8,7 +8,7 @@ The DSP True Connector supports multiple authentication and security mechanisms:
 2. **Keycloak OAuth2/OIDC** - Token-based authentication for production use (`KEYCLOAK` mode)
 3. **Internal Authentication** - Username/password backed by MongoDB, with self-issued JWTs (`INTERNAL` mode)
 4. **Disabled** - All endpoints open, for local development only (`DISABLED` mode)
-5. **DCP** - Decentralized Claims Protocol for protocol endpoints (stub, future integration)
+5. **DCP** - Decentralized Claims Protocol Self-Issued ID Token authentication for the DSP protocol endpoints (`application.auth.dcp.enabled=true`)
 6. **OCSP** - Certificate validation and revocation checking
 
 How people sign in depends on the mode. In `KEYCLOAK` mode the UI signs in to Keycloak directly
@@ -126,7 +126,7 @@ application.auth.provider=KEYCLOAK
 |-------|---------|----------------|------|
 | 0 | `/internal/**` | Internal-call token signed with an in-memory key, loopback peer only; same in `INTERNAL` and `KEYCLOAK` mode; `permitAll()` in `DISABLED` mode (see [Internal Call Zone](#internal-call-zone-internal)) | `ROLE_INTERNAL` |
 | 1 | `/api/**`, `/actuator/**`, `/env` | The configured provider, never DCP. In `KEYCLOAK` mode: tenant, `connector-admin` and `platform` issuers, each with its own rules (see [Trust scope per chain](#trust-scope-per-chain)) | `ROLE_ADMIN` or `ROLE_SUPER_ADMIN` |
-| 2 | `/connector/**`, `/catalog/**`, `/negotiations/**`, `/transfers/**` | DCP when `dcp.enabled=true`, otherwise the configured provider. In `KEYCLOAK` mode: `platform` issuer only (see [Protocol Trust](#protocol-trust-in-keycloak-mode)) | `ROLE_CONNECTOR` |
+| 2 | `/{tenantId}/connector/**`, `/{tenantId}/catalog/**`, `/{tenantId}/negotiations/**`, `/{tenantId}/transfers/**`, `/{tenantId}/consumer/**` (and the unprefixed TCK forms) | DCP when `dcp.enabled=true` (replaces the configured provider, see [DCP Authentication](#dcp-authentication)), otherwise the configured provider. In `KEYCLOAK` mode: `platform` issuer only (see [Protocol Trust](#protocol-trust-in-keycloak-mode)) | `ROLE_CONNECTOR` |
 | 3 | everything else | `permitAll()` | none |
 
 The dev-only DCP token generator (`/api/dev/token/**`) is not part of any public zone. It is registered only
@@ -891,14 +891,34 @@ endpoints and discovered endpoints, and a startup warning is logged. With the de
 over https, and discovered `IssuerService` / `CredentialService` endpoints and holder presentation
 endpoints that are not `https` are refused. See `dcp/CONFIGURATION_PROPERTIES.md`.
 
-## DCP Authentication (Future — Stub)
+## DCP Authentication
 
-When `application.auth.dcp.enabled=true`, the protocol filter chain replaces the provider's
-authentication with a `DcpAuthenticationFilter`. The current implementation is a pass-through stub
-that will be filled in with Decentralized Claims Protocol JWT validation logic.
+When `application.auth.dcp.enabled=true`, DCP **replaces** the configured provider on the DSP protocol
+chain (decision Q1 of #410, [D-ARC-008](decisions/architecture/D-ARC-008-endpoint-zone-security.md)). The chain
+installs the `DcpAuthenticationFilter` of `dcp-common` (`it.eng.dcp.common.security`), which:
 
-This flag is independent of `application.auth.provider` — it can be combined with `KEYCLOAK` or
-`INTERNAL` (admin zone always uses the provider, only the protocol zone switches to DCP).
+1. requires `Authorization: Bearer <Self-Issued ID Token>`; a missing or non-bearer header gets 401;
+2. resolves the participant the request is routed to (`ParticipantContextResolver`, `fixed` by default, so
+   the configured participant) and requires it to be enabled, otherwise 401;
+3. delegates to `DcpAuthenticationProvider`, which verifies the token through `DcpCallerVerifier`
+   (the Verifier module's presentation flow): signature against the `sub` DID document, `aud` equal to the
+   **routed participant's DID**, then the presentations of the caller's Credential Service;
+4. on success sets a `DcpCallerAuthentication` (principal `DcpCaller`: verified `sub` DID, participant context,
+   access token claims and scopes) with `ROLE_CONNECTOR`.
+
+Every failure (invalid or expired token, `aud` of another DID, unreachable Credential Service, unexpected
+error) is answered with 401 and the request never continues unauthenticated. A platform token
+(`KEYCLOAK`), the `INTERNAL` protocol token and a pre-authenticated principal get 401 on this chain, as
+there is no fall-through to the configured mode. Tokens and credential payloads are not logged.
+
+The admin zone always uses the configured provider, never DCP. The flag is independent of
+`application.auth.provider` and can be combined with `KEYCLOAK` or `INTERNAL`; `DISABLED` together with
+`dcp.enabled=true` stays a startup error. In the CI stacks `application.auth.dcp.enabled` follows
+`CONNECTOR_A_DCP_ENABLED` / `CONNECTOR_B_DCP_ENABLED`, so only `ci/docker/docker-compose-dcp.yml` turns it on.
+
+With `dcp.participant.resolver=path` the participant is the path segment before a DCP base path
+(`/<participantId>/dcp/...`); a DSP tenant path such as `/{tenantId}/catalog/request` then resolves to no
+participant and gets 401 until a DSP-zone resolver is added with the multi-participant work (#439).
 
 ---
 

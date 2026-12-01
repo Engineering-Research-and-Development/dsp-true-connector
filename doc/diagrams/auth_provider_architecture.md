@@ -31,7 +31,8 @@
 │                                                                              │
 │  @Order(2)  Protocol chain /connector/**  /catalog/**                       │
 │                            /negotiations/**  /transfers/**                  │
-│             Uses DCP when dcp.enabled=true, otherwise auth.provider         │
+│             Uses DCP when dcp.enabled=true (replacing auth.provider),       │
+│             otherwise auth.provider                                         │
 │                                                                              │
 │  @Order(3)  Default chain  /**   → permitAll()                              │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -79,8 +80,16 @@ connector/src/main/java/it/eng/connector/configuration/
 ├── ConnectorSecurityConfig.java               (unified security config)
 ├── KeycloakAuthenticationFilter.java          (JWT Bearer validation)
 ├── KeycloakRealmRoleConverter.java            (realm_access.roles → authorities)
-├── DcpAuthenticationFilter.java               (stub — future DCP validation)
 └── DataspaceProtocolEndpointsAuthenticationEntryPoint.java
+
+dcp/dcp-common/src/main/java/it/eng/dcp/common/security/   (DCP protocol authentication component)
+│
+├── DcpAuthenticationFilter.java               (Bearer Self-Issued ID Token → participant → AuthenticationManager; 401 otherwise)
+├── DcpAuthenticationProvider.java             (verifies via DcpCallerVerifier; never falls through)
+├── DcpCallerVerifier.java                     (SPI implemented by dcp-verifier's VerifierServiceCallerVerifier)
+├── DcpBearerToken.java                        (unauthenticated request: token + routed participant)
+├── DcpCallerAuthentication.java               (authenticated: DcpCaller principal, ROLE_CONNECTOR)
+└── DcpCaller.java                             (verified caller DID, participant context, access token claims, scopes)
 ```
 
 ---
@@ -128,7 +137,8 @@ connector/src/main/java/it/eng/connector/configuration/
 │       → UserApiController  (/api/v1/users active)             │
 │                                                                │
 │     @Conditional(DcpEnabledCondition)                         │
-│       → DcpAuthenticationFilter (stub)                        │
+│       → selects DCP for the protocol chain (filter and        │
+│         provider are built inside protocolFilterChain)        │
 └───────────────────────────────────────────────────────────────┘
                           │
                           ▼
@@ -157,10 +167,12 @@ connector/src/main/java/it/eng/connector/configuration/
                     │    auth:    always auth.provider           │
                     │                                           │
                     │  @Order(2) protocolFilterChain            │
-                    │    matcher: /connector/** /catalog/**      │
-                    │             /negotiations/** /transfers/** │
+                    │    matcher: /{tenantId}/connector/** ...   │
+                    │             /{tenantId}/catalog/**         │
+                    │             /{tenantId}/negotiations/**    │
+                    │             /{tenantId}/transfers/**       │
                     │    auth:    DCP (if dcp.enabled=true)     │
-                    │             else auth.provider            │
+                    │             replaces auth.provider        │
                     │                                           │
                     │  @Order(3) defaultFilterChain             │
                     │    matcher: /**                           │
@@ -315,9 +327,9 @@ connector/src/main/java/it/eng/connector/configuration/
 │ auth.provider    │ dcp.enabled  │ /api/** /actuator/**     │ Protocol endpoints¹             │
 ├──────────────────┼──────────────┼──────────────────────────┼─────────────────────────────────┤
 │ KEYCLOAK         │ false        │ Keycloak JWT → ROLE_ADMIN│ Keycloak JWT → ROLE_CONNECTOR   │
-│ KEYCLOAK         │ true         │ Keycloak JWT → ROLE_ADMIN│ DCP stub → ROLE_CONNECTOR       │
+│ KEYCLOAK         │ true         │ Keycloak JWT → ROLE_ADMIN│ DCP → ROLE_CONNECTOR            │
 │ BASIC            │ false        │ HTTP Basic → ROLE_ADMIN  │ HTTP Basic → ROLE_CONNECTOR     │
-│ BASIC            │ true         │ HTTP Basic → ROLE_ADMIN  │ DCP stub → ROLE_CONNECTOR       │
+│ BASIC            │ true         │ HTTP Basic → ROLE_ADMIN  │ DCP → ROLE_CONNECTOR            │
 │ DISABLED         │ false        │ permitAll()              │ permitAll()                     │
 │ DISABLED         │ true         │ startup error ❌         │ startup error ❌                │
 └──────────────────┴──────────────┴──────────────────────────┴─────────────────────────────────┘
@@ -622,7 +634,7 @@ All endpoints open — `permitAll()`. **Do not use in production.**
 | `BasicAuthenticationModeCondition` | Condition: active when `provider=BASIC` |
 | `BasicOrDisabledAuthenticationModeCondition` | Condition: active when `provider=BASIC` or `DISABLED` |
 | `DcpEnabledCondition` | Condition: active when `dcp.enabled=true` |
-| `DcpAuthenticationFilter` | Pass-through stub for future DCP JWT validation |
+| `DcpAuthenticationFilter` (`dcp-common`) | Verifies the Self-Issued ID Token on the protocol chain when `dcp.enabled=true`; replaces the pass-through stub |
 
 ---
 

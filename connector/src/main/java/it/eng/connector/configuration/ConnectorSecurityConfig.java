@@ -5,6 +5,11 @@ import it.eng.connector.filter.InternalCallAuthenticationFilter;
 import it.eng.connector.filter.InternalTenantContextFilter;
 import it.eng.connector.model.Role;
 import it.eng.connector.repository.UserRepository;
+import it.eng.dcp.common.participant.ParticipantContextProvider;
+import it.eng.dcp.common.participant.ParticipantContextResolver;
+import it.eng.dcp.common.security.DcpAuthenticationFilter;
+import it.eng.dcp.common.security.DcpAuthenticationProvider;
+import it.eng.dcp.common.security.DcpCallerVerifier;
 import it.eng.tools.auth.AuthenticationMode;
 import it.eng.tools.auth.AuthenticationModeResolver;
 import it.eng.tools.auth.condition.InternalAuthenticationModeCondition;
@@ -117,19 +122,15 @@ public class ConnectorSecurityConfig {
 
     private static final Set<String> LOOPBACK_ADDRESSES = Set.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1");
 
-    private final DcpVerifierAuthenticationProvider dcpVerifierAuthenticationProvider;
-
     private final AuthenticationMode authMode;
     private final boolean dcpEnabled;
 
     /**
      * Constructs the config and resolves the active authentication mode and DCP flag.
      *
-     * @param dcpVerifierAuthenticationProvider the DCP verifier authentication provider
      * @param environment the Spring environment
      */
-    public ConnectorSecurityConfig(DcpVerifierAuthenticationProvider dcpVerifierAuthenticationProvider, Environment environment) {
-        this.dcpVerifierAuthenticationProvider = dcpVerifierAuthenticationProvider;
+    public ConnectorSecurityConfig(Environment environment) {
         this.authMode = AuthenticationModeResolver.resolve(environment);
         this.dcpEnabled = AuthenticationModeResolver.isDcpEnabled(environment);
     }
@@ -251,14 +252,17 @@ public class ConnectorSecurityConfig {
 
     /**
      * Protocol security filter chain covering DSP endpoints.
-     * Requires {@code ROLE_CONNECTOR}. DCP overrides the provider when enabled.
-     * In KEYCLOAK mode only {@code platform} tokens authenticate (see
-     * {@link #keycloakProtocolAuthenticationFilter}); any tenant or {@code connector-admin} token gets 401.
-     * Disabled mode permits all requests.
+     * Requires {@code ROLE_CONNECTOR}. When {@code application.auth.dcp.enabled=true} DCP replaces the
+     * configured provider: only a Self-Issued ID Token addressed to the routed participant authenticates, and
+     * a platform or internal token gets 401. In KEYCLOAK mode without DCP only {@code platform} tokens
+     * authenticate (see {@link #keycloakProtocolAuthenticationFilter}); any tenant or {@code connector-admin}
+     * token gets 401. Disabled mode permits all requests.
      *
      * @param http the HttpSecurity builder
      * @param keycloakFilter optional platform-only Keycloak filter, present when mode is KEYCLOAK
-     * @param dcpFilter optional DCP filter, present when dcp.enabled is true
+     * @param dcpCallerVerifier optional verifier of Self-Issued ID Tokens, used when dcp.enabled is true
+     * @param participantResolver optional resolver of the participant a request is routed to
+     * @param participantProvider optional provider of participant contexts
      * @param jwtAuthFilter optional JWT filter, present when mode is INTERNAL
      * @return the configured filter chain
      * @throws Exception if the chain cannot be built
@@ -268,7 +272,9 @@ public class ConnectorSecurityConfig {
     SecurityFilterChain protocolFilterChain(HttpSecurity http,
                                             @Qualifier(KEYCLOAK_PROTOCOL_FILTER)
                                             ObjectProvider<KeycloakAuthenticationFilter> keycloakFilter,
-                                            ObjectProvider<DcpAuthenticationFilter> dcpFilter,
+                                            ObjectProvider<DcpCallerVerifier> dcpCallerVerifier,
+                                            ObjectProvider<ParticipantContextResolver> participantResolver,
+                                            ObjectProvider<ParticipantContextProvider> participantProvider,
                                             ObjectProvider<InternalJwtAuthenticationFilter> jwtAuthFilter) throws Exception {
         applyCommonConfiguration(http);
         // Tenant-prefixed paths (/{tenantId}/catalog/request etc.) — added in Phase 1.
@@ -286,10 +292,12 @@ public class ConnectorSecurityConfig {
         if (authMode == AuthenticationMode.DISABLED) {
             http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
         } else if (dcpEnabled) {
-            DcpAuthenticationFilter dcp = dcpFilter.getIfAvailable();
-            if (dcp != null) {
-                http.addFilterBefore(dcp, UsernamePasswordAuthenticationFilter.class);
-            }
+            // The filter is created here, not as a bean, so it is not auto-registered as a servlet filter.
+            // It answers every failure with 401 and never lets a request continue unauthenticated.
+            DcpAuthenticationFilter dcp = new DcpAuthenticationFilter(
+                    new ProviderManager(new DcpAuthenticationProvider(dcpCallerVerifier.getObject())),
+                    participantResolver.getObject(), participantProvider.getObject(), authEntryPoint);
+            http.addFilterBefore(dcp, UsernamePasswordAuthenticationFilter.class);
             http.anonymous(AbstractHttpConfigurer::disable)
                     .authorizeHttpRequests(auth -> auth.anyRequest().hasRole(Role.CONNECTOR.name()))
                     .exceptionHandling(ex -> ex.authenticationEntryPoint(authEntryPoint));
