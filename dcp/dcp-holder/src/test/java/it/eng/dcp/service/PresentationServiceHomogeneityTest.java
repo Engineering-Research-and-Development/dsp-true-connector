@@ -63,7 +63,7 @@ class PresentationServiceHomogeneityTest {
                 .claim("scope", List.of("typeA", "typeB"))
                 .build();
 
-        VerifiableCredential a = VerifiableCredential.Builder.newInstance()
+        VerifiableCredential a = VerifiableCredential.Builder.newInstance().participantContextId("default")
                 .holderDid(HOLDER_DID)
                 .credentialType("typeA")
                 .profileId(ProfileId.VC11_SL2021_JWT)
@@ -71,7 +71,7 @@ class PresentationServiceHomogeneityTest {
                 .credentialIds(List.of("c1"))
                 .build();
 
-        VerifiableCredential b = VerifiableCredential.Builder.newInstance()
+        VerifiableCredential b = VerifiableCredential.Builder.newInstance().participantContextId("default")
                 .holderDid(HOLDER_DID)
                 .credentialType("typeB")
                 .profileId(ProfileId.VC20_BSSL_JWT)
@@ -79,7 +79,7 @@ class PresentationServiceHomogeneityTest {
                 .credentialIds(List.of("c2"))
                 .build();
 
-        when(repo.findByHolderDidInAndCredentialTypeIn(HOLDER_DIDS, List.of("typeA", "typeB"))).thenReturn(List.of(a, b));
+        when(repo.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn("default", HOLDER_DIDS, List.of("typeA", "typeB"))).thenReturn(List.of(a, b));
 
         var query = PresentationQueryMessage.Builder.newInstance()
                 .scope(List.of("typeA", "typeB"))
@@ -97,7 +97,7 @@ class PresentationServiceHomogeneityTest {
                 .claim("scope", List.of("typeA"))
                 .build();
 
-        VerifiableCredential a = VerifiableCredential.Builder.newInstance()
+        VerifiableCredential a = VerifiableCredential.Builder.newInstance().participantContextId("default")
                 .holderDid("did:holder:1")
                 .credentialType("typeA")
                 .profileId(ProfileId.VC11_SL2021_JWT)
@@ -105,7 +105,7 @@ class PresentationServiceHomogeneityTest {
                 .credentialIds(List.of("c1"))
                 .build();
 
-        VerifiableCredential b = VerifiableCredential.Builder.newInstance()
+        VerifiableCredential b = VerifiableCredential.Builder.newInstance().participantContextId("default")
                 .holderDid("did:holder:1")
                 .credentialType("typeA")
                 .profileId(ProfileId.VC11_SL2021_JWT)
@@ -113,7 +113,7 @@ class PresentationServiceHomogeneityTest {
                 .credentialIds(List.of("c2"))
                 .build();
 
-        when(repo.findByHolderDidInAndCredentialTypeIn(HOLDER_DIDS, List.of("typeA"))).thenReturn(List.of(a, b));
+        when(repo.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn("default", HOLDER_DIDS, List.of("typeA"))).thenReturn(List.of(a, b));
 
         var query = PresentationQueryMessage.Builder.newInstance()
                 .scope(List.of("typeA"))

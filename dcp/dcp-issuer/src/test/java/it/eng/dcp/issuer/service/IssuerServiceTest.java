@@ -5,6 +5,7 @@ import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialRequestMessage;
 import it.eng.dcp.common.model.IssuerMetadata;
+import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.repository.CredentialRequestRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
@@ -62,6 +63,9 @@ class IssuerServiceTest {
     // --- createCredentialRequest ---
     @Test
     void createCredentialRequest_success() throws Exception {
+        ParticipantContext participant = mock(ParticipantContext.class);
+        when(participant.id()).thenReturn("participant-a");
+        when(issuerIdentity.participant()).thenReturn(participant);
         IssuerMetadata metadata = mock(IssuerMetadata.class);
         IssuerMetadata.CredentialObject credObj = mock(IssuerMetadata.CredentialObject.class);
         when(credObj.getId()).thenReturn("cred1");
@@ -75,7 +79,7 @@ class IssuerServiceTest {
             .build();
         CredentialRequest req = mock(CredentialRequest.class);
         when(req.getIssuerPid()).thenReturn("req-123");
-        when(requestRepository.save(any())).thenReturn(req);
+        when(requestRepository.saveForParticipant(eq("participant-a"), any())).thenReturn(req);
 
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .subject("did:web:holder.example.com")
@@ -85,7 +89,8 @@ class IssuerServiceTest {
 
         assertSame(req, result);
         ArgumentCaptor<CredentialRequest> requestCaptor = ArgumentCaptor.forClass(CredentialRequest.class);
-        verify(requestRepository).save(requestCaptor.capture());
+        verify(requestRepository).saveForParticipant(eq("participant-a"), requestCaptor.capture());
+        assertEquals("participant-a", requestCaptor.getValue().getParticipantContextId());
         assertEquals("did:web:holder.example.com", requestCaptor.getValue().getHolderDid());
         assertEquals("holder-access-token", requestCaptor.getValue().getClientAccessToken());
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
@@ -142,9 +147,10 @@ class IssuerServiceTest {
     // --- getRequestByIssuerPid ---
     @Test
     void getRequestByIssuerPid_owner_returnsRequest() {
+        stubIssuerParticipant();
         CredentialRequest req = mock(CredentialRequest.class);
         when(req.getHolderDid()).thenReturn("did:example:holder");
-        when(requestRepository.findByIssuerPid("id1")).thenReturn(Optional.of(req));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("participant-a", "id1")).thenReturn(Optional.of(req));
         Optional<CredentialRequest> result = issuerService.getRequestByIssuerPid("id1", "did:example:holder");
         assertTrue(result.isPresent());
         assertSame(req, result.get());
@@ -152,23 +158,26 @@ class IssuerServiceTest {
 
     @Test
     void getRequestByIssuerPid_otherClient_returnsEmpty() {
+        stubIssuerParticipant();
         CredentialRequest req = mock(CredentialRequest.class);
         when(req.getHolderDid()).thenReturn("did:example:holder");
-        when(requestRepository.findByIssuerPid("id1")).thenReturn(Optional.of(req));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("participant-a", "id1")).thenReturn(Optional.of(req));
         assertTrue(issuerService.getRequestByIssuerPid("id1", "did:example:other").isEmpty());
     }
 
     @Test
     void getRequestByIssuerPid_noStoredOwner_returnsEmpty() {
+        stubIssuerParticipant();
         CredentialRequest req = mock(CredentialRequest.class);
         when(req.getHolderDid()).thenReturn(null);
-        when(requestRepository.findByIssuerPid("id1")).thenReturn(Optional.of(req));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("participant-a", "id1")).thenReturn(Optional.of(req));
         assertTrue(issuerService.getRequestByIssuerPid("id1", "did:example:holder").isEmpty());
     }
 
     @Test
     void getRequestByIssuerPid_unknownRequest_returnsEmpty() {
-        when(requestRepository.findByIssuerPid("id1")).thenReturn(Optional.empty());
+        stubIssuerParticipant();
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("participant-a", "id1")).thenReturn(Optional.empty());
         assertTrue(issuerService.getRequestByIssuerPid("id1", "did:example:holder").isEmpty());
     }
 
@@ -187,5 +196,11 @@ class IssuerServiceTest {
         IssuerMetadata metadata = mock(IssuerMetadata.class);
         when(credentialMetadataService.buildIssuerMetadata()).thenReturn(metadata);
         assertSame(metadata, issuerService.getMetadata());
+    }
+
+    private void stubIssuerParticipant() {
+        ParticipantContext participant = mock(ParticipantContext.class);
+        when(participant.id()).thenReturn("participant-a");
+        when(issuerIdentity.participant()).thenReturn(participant);
     }
 }

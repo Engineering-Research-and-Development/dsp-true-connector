@@ -8,10 +8,10 @@ import java.util.Optional;
 
 public interface KeyMetadataRepository extends MongoRepository<KeyMetadata, String> {
 
-    Optional<KeyMetadata> findByActiveTrue();
+    Optional<KeyMetadata> findByParticipantContextIdAndActiveTrue(String participantContextId);
 
-    Optional<KeyMetadata> findByAlias(String alias);
+    Optional<KeyMetadata> findByParticipantContextIdAndAlias(String participantContextId, String alias);
 
-    List<KeyMetadata> findByArchivedTrue();
+    List<KeyMetadata> findByParticipantContextIdAndArchivedTrue(String participantContextId);
 }
 

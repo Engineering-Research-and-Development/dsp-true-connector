@@ -9,6 +9,7 @@ import it.eng.dcp.issuer.service.CredentialDeliveryService;
 import it.eng.dcp.issuer.service.CredentialIssuanceException;
 import it.eng.dcp.issuer.service.CredentialIssuanceService;
 import it.eng.dcp.issuer.service.IssuerService;
+import it.eng.dcp.issuer.service.IssuerIdentity;
 import it.eng.dcp.issuer.service.StatusListService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,17 +28,20 @@ public class IssuerAPIService {
     private final CredentialDeliveryService deliveryService;
     private final DcpAuditEventPublisher auditPublisher;
     private final StatusListService statusListService;
+    private final IssuerIdentity issuerIdentity;
 
     public IssuerAPIService(CredentialRequestRepository requestRepository,
                             CredentialIssuanceService issuanceService,
                             CredentialDeliveryService deliveryService,
                             DcpAuditEventPublisher auditPublisher,
-                            StatusListService statusListService) {
+                            StatusListService statusListService,
+                            IssuerIdentity issuerIdentity) {
         this.requestRepository = requestRepository;
         this.issuanceService = issuanceService;
         this.deliveryService = deliveryService;
         this.auditPublisher = auditPublisher;
         this.statusListService = statusListService;
+        this.issuerIdentity = issuerIdentity;
     }
 
     /**
@@ -58,7 +62,8 @@ public class IssuerAPIService {
             throw new IllegalArgumentException("requestId is required");
         }
 
-        CredentialRequest credentialRequest = requestRepository.findByIssuerPid(requestId)
+        CredentialRequest credentialRequest = requestRepository.findByParticipantContextIdAndIssuerPid(
+                        issuerIdentity.participant().id(), requestId)
                 .orElseThrow(() -> new IllegalArgumentException("Credential request not found: " + requestId));
 
         List<CredentialMessage.CredentialContainer> credentials;
@@ -142,7 +147,7 @@ public class IssuerAPIService {
             throw new IllegalArgumentException("rejectionReason is required");
         }
 
-        requestRepository.findByIssuerPid(requestId)
+        requestRepository.findByParticipantContextIdAndIssuerPid(issuerIdentity.participant().id(), requestId)
                 .orElseThrow(() -> new IllegalArgumentException("Credential request not found: " + requestId));
 
         return deliveryService.rejectCredentialRequest(requestId, rejectionReason);
@@ -159,7 +164,7 @@ public class IssuerAPIService {
      * @throws IllegalArgumentException if the index has not been allocated
      */
     public boolean revokeStatusEntry(String statusListId, int index) {
-        boolean revoked = statusListService.revoke(statusListId, index);
+        boolean revoked = statusListService.revoke(issuerIdentity.participant().id(), statusListId, index);
         if (revoked) {
             auditPublisher.publishEvent(
                     DcpAuditEventType.CREDENTIAL_REVOKED,

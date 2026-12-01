@@ -182,6 +182,27 @@ class DcpAuditEventTypeTest {
         }
 
         @Test
+        @DisplayName("build() defaults participantContextId to the default participant when not set")
+        void build_defaultsParticipantContextId() {
+            DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .eventType(DcpAuditEventType.CREDENTIAL_SAVED)
+                    .build();
+
+            assertEquals("default", event.getParticipantContextId());
+        }
+
+        @Test
+        @DisplayName("build() keeps an explicitly set participantContextId")
+        void build_keepsExplicitParticipantContextId() {
+            DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .eventType(DcpAuditEventType.CREDENTIAL_SAVED)
+                    .participantContextId("other-participant")
+                    .build();
+
+            assertEquals("other-participant", event.getParticipantContextId());
+        }
+
+        @Test
         @DisplayName("Two builds from separate Builder instances are independent")
         void build_independentInstances() {
             DcpAuditEvent e1 = DcpAuditEvent.Builder.newInstance()

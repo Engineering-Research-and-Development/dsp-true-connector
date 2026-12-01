@@ -1,5 +1,6 @@
 package it.eng.dcp.issuer.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
@@ -41,6 +42,19 @@ public class StatusList implements Serializable {
     @Id
     @NotNull
     private String id;
+
+    /**
+     * Identifier of the participant context (issuer) that owns this status list. Required;
+     * {@link Builder#build()} rejects a missing value, matching the other participant-scoped
+     * DCP models. {@link it.eng.dcp.issuer.rest.StatusListController}'s public, unauthenticated
+     * serving endpoint intentionally keeps looking the list up by its globally unique ID alone
+     * (no participant context is available on that anonymous request path), mirroring the
+     * carve-out already made for {@code CachedStatusList}; allocation and revocation, which
+     * originate from the issuer's own authenticated context, are scoped by this field.
+     */
+    @JsonIgnore
+    @NotNull
+    private String participantContextId;
 
     /** The public URL that serves the status list credential; credentials reference it as statusListCredential. */
     @NotNull
@@ -191,6 +205,17 @@ public class StatusList implements Serializable {
          */
         public Builder id(String id) {
             list.id = id;
+            return this;
+        }
+
+        /**
+         * Sets the identifier of the participant context (issuer) that owns this status list.
+         *
+         * @param participantContextId the owning participant context identifier
+         * @return this builder
+         */
+        public Builder participantContextId(String participantContextId) {
+            list.participantContextId = participantContextId;
             return this;
         }
 

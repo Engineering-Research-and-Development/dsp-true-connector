@@ -311,9 +311,11 @@ public class HolderService {
      *
      * @param msg The credential message containing issued credentials
      * @param issuerDid The authenticated issuer's DID
+     * @param participant The participant receiving the credentials
      * @return CredentialReceptionResult containing saved count and skipped count
      */
-    public CredentialReceptionResult processIssuedCredentials(CredentialMessage msg, String issuerDid) {
+    public CredentialReceptionResult processIssuedCredentials(CredentialMessage msg, String issuerDid,
+                                                              ParticipantContext participant) {
         if (msg.getCredentials() == null || msg.getCredentials().isEmpty()) {
             throw new IllegalArgumentException("ISSUED status requires non-empty credentials array");
         }
@@ -326,7 +328,7 @@ public class HolderService {
         for (CredentialMessage.CredentialContainer c : msg.getCredentials()) {
             try {
                 log.debug("Processing credential: type={}, format={}", c.getCredentialType(), c.getFormat());
-                VerifiableCredential vc = processCredentialContainer(c, issuerDid);
+                VerifiableCredential vc = processCredentialContainer(c, issuerDid, participant.id());
                 if (vc != null) {
                     if (!issuerTrustService.isTrusted(vc.getCredentialType(), vc.getIssuerDid())) {
                         log.warn("============ Rejecting credential of type '{}' — issuer '{}' is not trusted. " +
@@ -370,7 +372,7 @@ public class HolderService {
         log.info("Credential processing complete: saved={}, skipped={}", saved.size(), skipped);
 
         // Persist issuance status record
-        persistCredentialStatus(msg, CredentialStatus.ISSUED, saved.size());
+        persistCredentialStatus(msg, CredentialStatus.ISSUED, saved.size(), participant.id());
 
         auditPublisher.publishEvent(
                 DcpAuditEventType.CREDENTIALS_PROCESSED,
@@ -392,14 +394,15 @@ public class HolderService {
      * Process a rejected credential message.
      *
      * @param msg The credential message with rejection
+     * @param participant The participant receiving the rejection
      * @return CredentialReceptionResult with zero saved/skipped
      */
-    public CredentialReceptionResult processRejectedCredentials(CredentialMessage msg) {
+    public CredentialReceptionResult processRejectedCredentials(CredentialMessage msg, ParticipantContext participant) {
         log.info("Received rejected credentials message from issuer {}: reason={}",
                 msg.getIssuerPid(), msg.getRejectionReason());
 
         // Persist rejected status
-        persistCredentialStatus(msg, CredentialStatus.REJECTED, 0);
+        persistCredentialStatus(msg, CredentialStatus.REJECTED, 0, participant.id());
         log.info("Rejected credential status recorded");
 
         auditPublisher.publishEvent(
@@ -569,11 +572,12 @@ public class HolderService {
      *
      * @param container The credential container
      * @param issuerDid The authenticated issuer DID
+     * @param participantContextId The participant receiving the credential
      * @return VerifiableCredential or null if should be skipped
      */
     private VerifiableCredential processCredentialContainer(
             CredentialMessage.CredentialContainer container,
-            String issuerDid) {
+            String issuerDid, String participantContextId) {
 
         Object payload = container.getPayload();
 
@@ -590,7 +594,8 @@ public class HolderService {
             return null;
         }
 
-        VerifiableCredential.Builder cb = VerifiableCredential.Builder.newInstance();
+        VerifiableCredential.Builder cb = VerifiableCredential.Builder.newInstance()
+                .participantContextId(participantContextId);
 
         // Handle JWT format credentials
         if ("jwt".equalsIgnoreCase(format) || "VC1_0_JWT".equalsIgnoreCase(format) ) {
@@ -930,8 +935,10 @@ public class HolderService {
      * @param msg The credential message
      * @param status The credential status
      * @param savedCount The number of saved credentials
+     * @param participantContextId The participant receiving the status
      */
-    private void persistCredentialStatus(CredentialMessage msg, CredentialStatus status, int savedCount) {
+    private void persistCredentialStatus(CredentialMessage msg, CredentialStatus status, int savedCount,
+                                         String participantContextId) {
         try {
             String requestId = msg.getRequestId();
             if (requestId == null || requestId.isBlank()) requestId = msg.getIssuerPid();
@@ -941,6 +948,7 @@ public class HolderService {
                     requestId, status, savedCount);
 
             CredentialStatusRecord.Builder builder = CredentialStatusRecord.Builder.newInstance()
+                    .participantContextId(participantContextId)
                     .requestId(requestId)
                     .issuerPid(msg.getIssuerPid())
                     .holderPid(msg.getHolderPid())

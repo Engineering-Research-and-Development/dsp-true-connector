@@ -73,21 +73,25 @@ public class StatusListService {
      * Allocates a new status entry for a credential of the given profile. The entry's status bit stays 0, so the
      * credential is valid until it is revoked. A new list is created when there is none or the current one is full.
      *
+     * @param participantContextId the issuer's owning participant context identifier
      * @param issuerDid the issuer DID
      * @param statusPurpose the status purpose, for example {@code revocation}
      * @param profile the credential profile, which selects the status list format
      * @return the status list credential URL and the allocated index
      * @throws IllegalStateException if the list stays contended
      */
-    public StatusListEntry allocateStatusEntry(String issuerDid, String statusPurpose, ProfileId profile) {
+    public StatusListEntry allocateStatusEntry(String participantContextId, String issuerDid, String statusPurpose,
+                                                ProfileId profile) {
+        Objects.requireNonNull(participantContextId, "participantContextId");
         Objects.requireNonNull(issuerDid, "issuerDid");
         Objects.requireNonNull(statusPurpose, "statusPurpose");
         Objects.requireNonNull(profile, "profile");
         return withRetry(() -> {
             StatusList statusList = statusListRepository
-                    .findFirstByIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(issuerDid, statusPurpose, profile)
+                    .findFirstByParticipantContextIdAndIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(
+                            participantContextId, issuerDid, statusPurpose, profile)
                     .filter(list -> !list.isFull())
-                    .orElseGet(() -> newStatusList(issuerDid, statusPurpose, profile));
+                    .orElseGet(() -> newStatusList(participantContextId, issuerDid, statusPurpose, profile));
             int index = statusList.allocateIndex();
             StatusList saved = statusListRepository.save(statusList);
             log.debug("Allocated status list entry {} in list {}", index, saved.getId());
@@ -99,15 +103,17 @@ public class StatusListService {
      * Revokes an allocated entry: sets its status bit to 1 and re-signs the status list credential.
      * Revocation is not reversible; revoking an entry that is already revoked changes nothing.
      *
+     * @param participantContextId the issuer's owning participant context identifier
      * @param statusListId the list ID
      * @param index the status list index
      * @return true when the entry was revoked by this call, false when it was already revoked
-     * @throws NoSuchElementException if the list does not exist
+     * @throws NoSuchElementException if the list does not exist for this participant
      * @throws IllegalArgumentException if the index has not been allocated
      */
-    public boolean revoke(String statusListId, int index) {
+    public boolean revoke(String participantContextId, String statusListId, int index) {
+        Objects.requireNonNull(participantContextId, "participantContextId");
         return withRetry(() -> {
-            StatusList statusList = findList(statusListId)
+            StatusList statusList = findOwnList(participantContextId, statusListId)
                     .orElseThrow(() -> new NoSuchElementException("Status list not found: " + statusListId));
             if (!statusList.isAllocated(index)) {
                 throw new IllegalArgumentException("Status list index " + index + " is not allocated in list "
@@ -127,6 +133,10 @@ public class StatusListService {
     /**
      * Returns the signed status list credential to publish. The credential is re-signed when it is missing or was
      * signed with a key that is no longer the Issuer's current signing key.
+     *
+     * <p>This lookup is intentionally <strong>not</strong> scoped by participant context: it backs the public,
+     * unauthenticated serving endpoint where no caller identity is available, and the list ID is a globally
+     * unique UUID. See {@link StatusList#getParticipantContextId()} for the full rationale.
      *
      * @param statusListId the list ID
      * @return the published credential, or empty if the list does not exist
@@ -150,10 +160,19 @@ public class StatusListService {
         return statusListRepository.findById(statusListId);
     }
 
-    private StatusList newStatusList(String issuerDid, String statusPurpose, ProfileId profile) {
+    private Optional<StatusList> findOwnList(String participantContextId, String statusListId) {
+        if (statusListId == null || statusListId.isBlank()) {
+            return Optional.empty();
+        }
+        return statusListRepository.findByParticipantContextIdAndId(participantContextId, statusListId);
+    }
+
+    private StatusList newStatusList(String participantContextId, String issuerDid, String statusPurpose,
+                                      ProfileId profile) {
         String listId = UUID.randomUUID().toString();
         StatusList statusList = StatusList.Builder.newInstance()
                 .id(listId)
+                .participantContextId(participantContextId)
                 .url(statusListUrl(listId))
                 .issuerDid(issuerDid)
                 .statusPurpose(statusPurpose)

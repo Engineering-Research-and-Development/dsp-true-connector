@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import jakarta.validation.ValidationException;
+import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
@@ -27,6 +28,10 @@ public class CredentialRequest {
 
     @Id
     private String id;
+
+    @JsonIgnore
+    @NotNull
+    private String participantContextId;
 
     /**
      * Issuer-side identifier for this issuance request (may be exposed in /requests status).
@@ -66,8 +71,20 @@ public class CredentialRequest {
 
     private Instant createdAt = Instant.now();
 
-    public static CredentialRequest fromMessage(CredentialRequestMessage msg) {
+    /**
+     * Creates a request from a protocol message for a participant.
+     *
+     * @param msg the incoming message
+     * @param participantContextId the participant that owns the request
+     * @return the request
+     * @throws ValidationException if the participant context ID is missing
+     */
+    public static CredentialRequest fromMessage(CredentialRequestMessage msg, String participantContextId) {
+        if (participantContextId == null) {
+            throw new ValidationException("CredentialRequest - participantContextId is required");
+        }
         CredentialRequest req = new CredentialRequest();
+        req.participantContextId = participantContextId;
         req.id = "req-" + UUID.randomUUID();
         req.issuerPid = req.id;
         req.holderPid = msg.getHolderPid();
@@ -96,6 +113,17 @@ public class CredentialRequest {
 
         public Builder id(String id) {
             req.id = id;
+            return this;
+        }
+
+        /**
+         * Sets the participant that owns the request.
+         *
+         * @param participantContextId the participant context ID
+         * @return this builder
+         */
+        public Builder participantContextId(String participantContextId) {
+            req.participantContextId = participantContextId;
             return this;
         }
 
@@ -149,6 +177,9 @@ public class CredentialRequest {
         }
 
         public CredentialRequest build() {
+            if (req.participantContextId == null) {
+                throw new ValidationException("CredentialRequest - participantContextId is required");
+            }
             // minimal validation: holderPid required and credentialIds non-empty
             if (req.holderPid == null || req.holderPid.isBlank()) {
                 throw new ValidationException("CredentialRequest - holderPid is required");

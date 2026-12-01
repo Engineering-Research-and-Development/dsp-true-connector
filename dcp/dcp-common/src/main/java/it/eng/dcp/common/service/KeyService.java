@@ -7,6 +7,7 @@ import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.config.DidDocumentConfig;
+import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.common.util.SelfSignedCertGenerator;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
@@ -89,8 +90,10 @@ public class KeyService {
      * @return The loaded KeyPair for the active alias
      */
     public KeyPair loadKeyPairWithActiveAlias(DidDocumentConfig config) {
-        // Get active key alias from metadata
-        String activeAlias = keyMetadataService.getActiveKeyMetadata()
+        // Get active key alias from metadata. Key metadata is not yet wired to a per-request
+        // participant context (see #427), so the single configured participant's default
+        // context id is used; this preserves single-tenant behaviour unchanged.
+        String activeAlias = keyMetadataService.getActiveKeyMetadata(ParticipantContext.DEFAULT_ID)
                 .map(it.eng.dcp.common.model.KeyMetadata::getAlias)
                 .orElse(config.getKeystoreAlias());
         return loadKeyPair(config, activeAlias);
@@ -415,8 +418,8 @@ public class KeyService {
         // Rotate and persist the new key
         rotateAndPersistKeyPair(keystorePath, password, alias);
 
-        // Update key metadata in MongoDB
-        keyMetadataService.saveNewKeyMetadata(alias);
+        // Update key metadata in MongoDB (see note above about the default participant context id)
+        keyMetadataService.saveNewKeyMetadata(ParticipantContext.DEFAULT_ID, alias);
 
         // Invalidate cache to ensure fresh keys are loaded
         invalidateAllCache();

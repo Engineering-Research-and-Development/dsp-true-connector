@@ -204,7 +204,7 @@ public class DcpController {
 
             if ("ISSUED".equalsIgnoreCase(status)) {
                 // Process issued credentials
-                HolderService.CredentialReceptionResult result = holderService.processIssuedCredentials(msg, issuerDid);
+                HolderService.CredentialReceptionResult result = holderService.processIssuedCredentials(msg, issuerDid, participant);
 
                 if (result.isEmpty()) {
                     log.error("No credentials were saved. All {} credentials were skipped due to validation errors. Check logs for details.",
@@ -230,7 +230,7 @@ public class DcpController {
 
             } else if ("REJECTED".equalsIgnoreCase(status)) {
                 // Process rejection
-                holderService.processRejectedCredentials(msg);
+                holderService.processRejectedCredentials(msg, participant);
                 log.info("Returning rejected status response");
                 return ResponseEntity.ok(Map.of("status", "rejected"));
 

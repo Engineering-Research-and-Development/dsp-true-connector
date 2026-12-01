@@ -36,14 +36,16 @@ public class CredentialIssuanceServiceIT extends BaseIssuerIntegrationTest {
     @DisplayName("The client's access token survives request persistence")
     public void clientAccessTokenSurvivesPersistence() {
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .holderPid("holder-pid-" + UUID.randomUUID())
                 .credentialIds(List.of("membership"))
                 .clientAccessToken("holder-access-token")
                 .build();
 
-        credentialRequestRepository.save(request);
+        credentialRequestRepository.saveForParticipant("default", request);
 
-        CredentialRequest loaded = credentialRequestRepository.findByIssuerPid(request.getIssuerPid()).orElseThrow();
+        CredentialRequest loaded = credentialRequestRepository
+                .findByParticipantContextIdAndIssuerPid("default", request.getIssuerPid()).orElseThrow();
         assertThat(loaded.getClientAccessToken()).isEqualTo("holder-access-token");
     }
 
@@ -55,6 +57,7 @@ public class CredentialIssuanceServiceIT extends BaseIssuerIntegrationTest {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("No CredentialConfig with profile 'vc-1.1-profile' found"));
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+            .participantContextId("default")
             .holderPid("did:web:holder.example.com")
             .credentialIds(List.of(vc11ProfileId))
             .build();
@@ -96,6 +99,7 @@ public class CredentialIssuanceServiceIT extends BaseIssuerIntegrationTest {
                 .orElseThrow(() -> new IllegalArgumentException("No CredentialConfig with profile 'vc-1.1-profile' found"));
 
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+            .participantContextId("default")
             .holderPid("did:web:holder.example.com")
             .credentialIds(List.of(vc20ProfileId))
             // If your system requires specifying the profile, do so here.
@@ -133,6 +137,7 @@ public class CredentialIssuanceServiceIT extends BaseIssuerIntegrationTest {
     @DisplayName("The shipped CompanyCredential ID yields a CompanyCredential with the vc20-bssl/jwt profile")
     public void companyCredentialIdYieldsCompanyCredentialVc20() throws Exception {
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+            .participantContextId("default")
             .holderPid("holder-pid-1")
             .holderDid("did:web:holder.example.com")
             .credentialIds(List.of("urn:uuid:d5c77b0e-7f4e-4fd5-8c5f-28b5fc3f96d1"))

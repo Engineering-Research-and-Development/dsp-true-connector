@@ -75,10 +75,10 @@ class DefaultParticipantKeyProviderTest {
     void publishedKeys() throws Exception {
         KeyPair active = newKeyPair();
         KeyPair retired = newKeyPair();
-        KeyMetadata retiredMetadata = KeyMetadata.Builder.newInstance().alias("old").active(false).archived(true)
+        KeyMetadata retiredMetadata = KeyMetadata.Builder.newInstance().participantContextId("default").alias("old").active(false).archived(true)
                 .archivedAt(Instant.now().minusSeconds(60)).build();
         when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
-        when(keyMetadataService.getRecentlyRetiredKeys(Duration.ofHours(24))).thenReturn(List.of(retiredMetadata));
+        when(keyMetadataService.getRecentlyRetiredKeys("default", Duration.ofHours(24))).thenReturn(List.of(retiredMetadata));
         when(keyService.loadKeyPair(config, "old")).thenReturn(retired);
         when(keyService.getKidFromPublicKey(config, active)).thenReturn("new-kid");
         when(keyService.getKidFromPublicKey(config, retired)).thenReturn("old-kid");
@@ -98,10 +98,10 @@ class DefaultParticipantKeyProviderTest {
     @DisplayName("a retired key that cannot be loaded is not published, the others still are")
     void unloadableRetiredKeyIsSkipped() throws Exception {
         KeyPair active = newKeyPair();
-        KeyMetadata retiredMetadata = KeyMetadata.Builder.newInstance().alias("gone").active(false).archived(true)
+        KeyMetadata retiredMetadata = KeyMetadata.Builder.newInstance().participantContextId("default").alias("gone").active(false).archived(true)
                 .archivedAt(Instant.now()).build();
         when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
-        when(keyMetadataService.getRecentlyRetiredKeys(any())).thenReturn(List.of(retiredMetadata));
+        when(keyMetadataService.getRecentlyRetiredKeys(any(), any())).thenReturn(List.of(retiredMetadata));
         when(keyService.loadKeyPair(config, "gone")).thenThrow(new RuntimeException("missing"));
         when(keyService.getKidFromPublicKey(config, active)).thenReturn("new-kid");
         when(keyService.convertPublicKeyToJWK(config, active)).thenReturn(Map.of("kid", "k"));
@@ -125,11 +125,28 @@ class DefaultParticipantKeyProviderTest {
         when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
         when(keyService.getKidFromPublicKey(config, active)).thenReturn("k");
         when(keyService.convertPublicKeyToJWK(config, active)).thenReturn(Map.of("kid", "k"));
-        when(keyMetadataService.getRecentlyRetiredKeys(Duration.ofMinutes(5))).thenReturn(List.of());
+        when(keyMetadataService.getRecentlyRetiredKeys("default", Duration.ofMinutes(5))).thenReturn(List.of());
 
         provider.publishedKeys(participant);
 
-        verify(keyMetadataService).getRecentlyRetiredKeys(Duration.ofMinutes(5));
+        verify(keyMetadataService).getRecentlyRetiredKeys("default", Duration.ofMinutes(5));
+    }
+
+    @Test
+    @DisplayName("retired keys are looked up under the default context id even for a non-default configured participant id")
+    void publishedKeysUsesDefaultContextIdRegardlessOfParticipantId() throws Exception {
+        ParticipantContext customId = new ParticipantContext("custom-participant", DID, new SigningKeyReference("eckey.p12", "holder"),
+                List.of(), Map.of(), null, ParticipantState.ENABLED);
+        KeyPair active = newKeyPair();
+        when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
+        when(keyMetadataService.getRecentlyRetiredKeys("default", Duration.ofHours(24))).thenReturn(List.of());
+        when(keyService.getKidFromPublicKey(config, active)).thenReturn("new-kid");
+        when(keyService.convertPublicKeyToJWK(config, active)).thenReturn(Map.of("kid", "k"));
+
+        provider.publishedKeys(customId);
+
+        verify(keyMetadataService).getRecentlyRetiredKeys("default", Duration.ofHours(24));
+        verify(keyMetadataService, never()).getRecentlyRetiredKeys("custom-participant", Duration.ofHours(24));
     }
 
     @Test

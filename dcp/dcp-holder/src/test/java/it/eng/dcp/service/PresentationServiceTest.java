@@ -52,6 +52,19 @@ class PresentationServiceTest {
     }
 
     @Test
+    void participantScopesCredentialLookup() {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .claim("scope", List.of("MembershipCredential")).build();
+        PresentationQueryMessage query = PresentationQueryMessage.Builder.newInstance()
+                .scope(List.of("MembershipCredential")).build();
+
+        assertTrue(presentationService.createPresentation(query, HOLDER_DID, claims, participant)
+                .getPresentation().isEmpty());
+        verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(
+                "default", HOLDER_DIDS, List.of("MembershipCredential"));
+    }
+
+    @Test
     void testCreatePresentation_qualifiedTypeAndIdScopes_queryByTypeAndId() {
         JWTClaimsSet claims = new JWTClaimsSet.Builder().subject(HOLDER_DID)
                 .claim("scope", List.of("org.eclipse.dspace.dcp.vc.type:MembershipCredential",
@@ -61,13 +74,13 @@ class PresentationServiceTest {
                 .scope(List.of("org.eclipse.dspace.dcp.vc.type:MembershipCredential",
                         "org.eclipse.dspace.dcp.vc.id:urn:uuid:test-123"))
                 .build();
-        when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of());
-        when(credentialRepository.findByHolderDidInAndIdIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of());
+        when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of());
+        when(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of());
 
         presentationService.createPresentation(query, HOLDER_DID, claims, participant);
 
-        verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(HOLDER_DIDS, List.of("MembershipCredential"));
-        verify(credentialRepository).findByHolderDidInAndIdIn(HOLDER_DIDS, List.of("urn:uuid:test-123"));
+        verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn("default", HOLDER_DIDS, List.of("MembershipCredential"));
+        verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndIdIn("default", HOLDER_DIDS, List.of("urn:uuid:test-123"));
     }
 
     @Test
@@ -77,12 +90,12 @@ class PresentationServiceTest {
         PresentationQueryMessage query = PresentationQueryMessage.Builder.newInstance()
                 .scope(List.of("MembershipCredential"))
                 .build();
-        when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of());
+        when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of());
 
         presentationService.createPresentation(query, HOLDER_DID, claims, participant);
 
-        verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(HOLDER_DIDS, List.of("MembershipCredential"));
-        verify(credentialRepository, never()).findByHolderDidInAndIdIn(any(), anyList());
+        verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn("default", HOLDER_DIDS, List.of("MembershipCredential"));
+        verify(credentialRepository, never()).findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), any(), anyList());
     }
 
     @Test
@@ -92,11 +105,11 @@ class PresentationServiceTest {
         PresentationQueryMessage query = PresentationQueryMessage.Builder.newInstance()
                 .scope(List.of("org.eclipse.dspace.dcp.vc.type:MembershipCredential"))
                 .build();
-        when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of());
+        when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of());
 
         presentationService.createPresentation(query, HOLDER_DID, claims, participant);
 
-        verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(HOLDER_DIDS, List.of("MembershipCredential"));
+        verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn("default", HOLDER_DIDS, List.of("MembershipCredential"));
     }
 
     @Test
@@ -111,14 +124,14 @@ class PresentationServiceTest {
                 .scope(List.of("MembershipCredential"))
                 .build();
 
-        VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+        VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                 .id("urn:uuid:test-123")
                 .credentialType("MembershipCredential")
                 .holderDid("did:web:localhost:8080")
                 .profileId(ProfileId.VC11_SL2021_JWT)
                 .build();
 
-        when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+        when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
         when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                 .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.signature");
 
@@ -160,14 +173,14 @@ class PresentationServiceTest {
                 .presentationDefinition(presentationDef)
                 .build();
 
-        VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+        VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                 .id("urn:uuid:test-123")
                 .credentialType("MembershipCredential")
                 .holderDid("did:web:localhost:8080")
                 .profileId(ProfileId.VC11_SL2021_JWT)
                 .build();
 
-        when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+        when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
         when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                 .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.signature");
 
@@ -204,14 +217,14 @@ class PresentationServiceTest {
                 .presentationDefinition(presentationDef)
                 .build();
 
-        VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+        VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                 .id("urn:uuid:test-123")
                 .credentialType("MembershipCredential")
                 .holderDid("did:web:localhost:8080")
                 .profileId(ProfileId.VC11_SL2021_JWT) // JWT profile but override with definition
                 .build();
 
-        when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+        when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
 
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode jsonLdPresentation = mapper.createObjectNode();
@@ -255,14 +268,14 @@ class PresentationServiceTest {
                     .scope(List.of("MembershipCredential", "Iso27001Credential"))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -271,7 +284,7 @@ class PresentationServiceTest {
 
             // Then: Should only fetch MembershipCredential (the intersection)
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedScopes = scopeCaptor.getValue();
             assertThat(fetchedScopes).containsExactly("MembershipCredential");
@@ -293,14 +306,14 @@ class PresentationServiceTest {
             PresentationQueryMessage query = PresentationQueryMessage.Builder.newInstance()
                     .build();
 
-            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -309,7 +322,7 @@ class PresentationServiceTest {
 
             // Then: Should fetch all authorized types
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedScopes = scopeCaptor.getValue();
             assertThat(fetchedScopes).containsExactlyInAnyOrder("MembershipCredential", "Iso27001Credential");
@@ -337,7 +350,7 @@ class PresentationServiceTest {
             PresentationResponseMessage response = presentationService.createPresentation(query, HOLDER_DID, claims, participant);
 
             // Then: Should not fetch any credentials (empty intersection)
-            verify(credentialRepository, never()).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList());
+            verify(credentialRepository, never()).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList());
 
             // Response should be empty
             assertNotNull(response);
@@ -377,14 +390,14 @@ class PresentationServiceTest {
                     .scope(List.of("MembershipCredential"))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -393,7 +406,7 @@ class PresentationServiceTest {
 
             // Then: Should correctly parse space-delimited scopes and match
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedScopes = scopeCaptor.getValue();
             assertThat(fetchedScopes).containsExactly("MembershipCredential");
@@ -415,14 +428,14 @@ class PresentationServiceTest {
                     .scope(List.of(complexScope, "Iso27001Credential"))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("SomeOtherCredential")  // Stored without action suffix
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -431,7 +444,7 @@ class PresentationServiceTest {
 
             // Then: Should strip :read and query by base type only
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedScopes = scopeCaptor.getValue();
             // Action suffix stripped: "org.eclipse.dspace.dcp.vc.type:SomeOtherCredential:read" → "SomeOtherCredential"
@@ -459,21 +472,21 @@ class PresentationServiceTest {
                     .scope(List.of(scope1, scope2, scope3))
                     .build();
 
-            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")  // Stored without action suffix
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-456")
                     .credentialType("SomeOtherCredential")  // Stored without action suffix
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -485,7 +498,7 @@ class PresentationServiceTest {
             // scope2 "org.eclipse.dspace.dcp.vc.type:SomeOtherCredential:read" → "SomeOtherCredential"
             // scope3 "org.eclipse.dspace.dcp.vc.type:BankAccount:write" → "BankAccount" (not in authorized)
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedScopes = scopeCaptor.getValue();
             assertThat(fetchedScopes).containsExactlyInAnyOrder("MembershipCredential", "SomeOtherCredential");
@@ -510,14 +523,14 @@ class PresentationServiceTest {
                     .scope(List.of(requestedScope))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -528,7 +541,7 @@ class PresentationServiceTest {
             // Both ":read" and ":write" normalize to "MembershipCredential"
             // Action policy enforcement happens downstream in the negotiation module
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> queriedTypes = scopeCaptor.getValue();
             assertThat(queriedTypes).containsExactly("MembershipCredential");
@@ -611,13 +624,13 @@ class PresentationServiceTest {
                     .scope(List.of("org.eclipse.dspace.dcp.vc.type:MembershipCredential",
                             "org.eclipse.dspace.dcp.vc.id:cred-1"))
                     .build();
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(anyCollection(), anyList())).thenReturn(List.of());
-            when(credentialRepository.findByHolderDidInAndIdIn(anyCollection(), anyList())).thenReturn(List.of());
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), anyCollection(), anyList())).thenReturn(List.of());
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), anyCollection(), anyList())).thenReturn(List.of());
 
             presentationService.createPresentation(query, HOLDER_DID, claims, participant);
 
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(HOLDER_DIDS, List.of("MembershipCredential"));
-            verify(credentialRepository).findByHolderDidInAndIdIn(HOLDER_DIDS, List.of("cred-1"));
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn("default", HOLDER_DIDS, List.of("MembershipCredential"));
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndIdIn("default", HOLDER_DIDS, List.of("cred-1"));
             verify(credentialRepository, never()).findAll();
         }
 
@@ -667,21 +680,21 @@ class PresentationServiceTest {
                     .build();
 
             // Credentials stored with simple names (as in user's example)
-            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")  // Simple name
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-456")
                     .credentialType("SensitiveDataCredential")  // Simple name
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -690,7 +703,7 @@ class PresentationServiceTest {
 
             // Then: Should extract simple credential types (stripping DCP prefix and :read)
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedTypes = scopeCaptor.getValue();
             assertThat(fetchedTypes).containsExactlyInAnyOrder("MembershipCredential", "SensitiveDataCredential");
@@ -711,14 +724,14 @@ class PresentationServiceTest {
                     .scope(List.of("org.eclipse.dspace.dcp.vc.type:MembershipCredential"))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -727,7 +740,7 @@ class PresentationServiceTest {
 
             // Then: Should extract "MembershipCredential"
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedTypes = scopeCaptor.getValue();
             assertThat(fetchedTypes).containsExactly("MembershipCredential");
@@ -753,21 +766,21 @@ class PresentationServiceTest {
                     ))
                     .build();
 
-            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-456")
                     .credentialType("SensitiveDataCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJno25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -776,7 +789,7 @@ class PresentationServiceTest {
 
             // Then: Should strip :read for query and handle both formats
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedTypes = scopeCaptor.getValue();
             assertThat(fetchedTypes).containsExactlyInAnyOrder("MembershipCredential", "SensitiveDataCredential");
@@ -804,28 +817,28 @@ class PresentationServiceTest {
                     ))
                     .build();
 
-            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("CustomCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-456")
                     .credentialType("EmployeeCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vc3 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc3 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-789")
                     .credentialType("PartnerCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2, vc3));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2, vc3));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -834,7 +847,7 @@ class PresentationServiceTest {
 
             // Then: Should extract credential types from custom aliases
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedTypes = scopeCaptor.getValue();
             assertThat(fetchedTypes).containsExactlyInAnyOrder(
@@ -855,14 +868,14 @@ class PresentationServiceTest {
                     .scope(List.of("com.example.org.dept.credentials.v2:SpecialCredential:admin"))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("SpecialCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -871,7 +884,7 @@ class PresentationServiceTest {
 
             // Then: Should extract "SpecialCredential" regardless of prefix depth
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedTypes = scopeCaptor.getValue();
             assertThat(fetchedTypes).containsExactly("SpecialCredential");
@@ -892,14 +905,14 @@ class PresentationServiceTest {
                     .scope(List.of("myorg.prefix:credential:type:v1:read"))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("credential:type:v1")  // Stored with colons
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -908,7 +921,7 @@ class PresentationServiceTest {
 
             // Then: Should extract everything after first colon, stripping :read
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedTypes = scopeCaptor.getValue();
             assertThat(fetchedTypes).containsExactly("credential:type:v1");
@@ -936,28 +949,28 @@ class PresentationServiceTest {
                     ))
                     .build();
 
-            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-456")
                     .credentialType("EmployeeCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vc3 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc3 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-789")
                     .credentialType("SensitiveDataCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2, vc3));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2, vc3));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -966,7 +979,7 @@ class PresentationServiceTest {
 
             // Then: Should handle all three formats correctly
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedTypes = scopeCaptor.getValue();
             assertThat(fetchedTypes).containsExactlyInAnyOrder(
@@ -990,14 +1003,14 @@ class PresentationServiceTest {
                     .scope(List.of(requestedScope))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -1006,7 +1019,7 @@ class PresentationServiceTest {
 
             // Then: Should match because both normalize to "MembershipCredential"
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedTypes = scopeCaptor.getValue();
             assertThat(fetchedTypes).containsExactly("MembershipCredential");
@@ -1030,14 +1043,14 @@ class PresentationServiceTest {
                     .scope(List.of(requestedScope))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJno25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -1046,7 +1059,7 @@ class PresentationServiceTest {
 
             // Then: Should match because both normalize to "MembershipCredential"
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedTypes = scopeCaptor.getValue();
             assertThat(fetchedTypes).containsExactly("MembershipCredential");
@@ -1076,21 +1089,21 @@ class PresentationServiceTest {
                     ))
                     .build();
 
-            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-123")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:test-456")
                     .credentialType("EmployeeCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -1102,7 +1115,7 @@ class PresentationServiceTest {
             // BankAccount should be excluded (not requested)
             // Action suffixes stripped for querying
             ArgumentCaptor<List<String>> scopeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), scopeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), scopeCaptor.capture());
 
             List<String> fetchedTypes = scopeCaptor.getValue();
             assertThat(fetchedTypes).containsExactlyInAnyOrder("MembershipCredential", "EmployeeCredential");
@@ -1125,14 +1138,14 @@ class PresentationServiceTest {
                     .scope(List.of("org.eclipse.dspace.dcp.vc.id:" + credentialId))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id(credentialId)
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndIdIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -1141,8 +1154,8 @@ class PresentationServiceTest {
 
             // Then: Should query by ID, not by type
             ArgumentCaptor<List<String>> idCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndIdIn(eq(HOLDER_DIDS), idCaptor.capture());
-            verify(credentialRepository, never()).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), idCaptor.capture());
+            verify(credentialRepository, never()).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList());
 
             List<String> queriedIds = idCaptor.getValue();
             assertThat(queriedIds).containsExactly(credentialId);
@@ -1175,28 +1188,28 @@ class PresentationServiceTest {
                     ))
                     .build();
 
-            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc1 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id(id1)
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc2 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id(id2)
                     .credentialType("EmployeeCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vc3 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc3 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id(id3)
                     .credentialType("BankCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndIdIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2, vc3));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2, vc3));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -1205,7 +1218,7 @@ class PresentationServiceTest {
 
             // Then: Should query all three by ID
             ArgumentCaptor<List<String>> idCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndIdIn(eq(HOLDER_DIDS), idCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), idCaptor.capture());
 
             List<String> queriedIds = idCaptor.getValue();
             assertThat(queriedIds).containsExactlyInAnyOrder(id1, id2, id3);
@@ -1236,14 +1249,14 @@ class PresentationServiceTest {
                     .build();
 
             // Credentials queried by type
-            VerifiableCredential vcType1 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vcType1 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:type-based-1")
                     .credentialType("MembershipCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            VerifiableCredential vcType2 = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vcType2 = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id("urn:uuid:type-based-2")
                     .credentialType("EmployeeCredential")
                     .holderDid("did:web:localhost:8080")
@@ -1251,15 +1264,15 @@ class PresentationServiceTest {
                     .build();
 
             // Credential queried by ID
-            VerifiableCredential vcId = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vcId = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id(credentialId)
                     .credentialType("SpecialCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vcType1, vcType2));
-            when(credentialRepository.findByHolderDidInAndIdIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vcId));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vcType1, vcType2));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vcId));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -1268,10 +1281,10 @@ class PresentationServiceTest {
 
             // Then: Should query both by type and by ID
             ArgumentCaptor<List<String>> typeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndCredentialTypeIn(eq(HOLDER_DIDS), typeCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), typeCaptor.capture());
 
             ArgumentCaptor<List<String>> idCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndIdIn(eq(HOLDER_DIDS), idCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), idCaptor.capture());
 
             List<String> queriedTypes = typeCaptor.getValue();
             assertThat(queriedTypes).containsExactlyInAnyOrder("MembershipCredential", "EmployeeCredential");
@@ -1297,14 +1310,14 @@ class PresentationServiceTest {
                     .scope(List.of("org.eclipse.dspace.dcp.vc.id:" + credentialId + ":read"))
                     .build();
 
-            VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+            VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                     .id(credentialId)  // Stored without action suffix
                     .credentialType("SomeCredential")
                     .holderDid("did:web:localhost:8080")
                     .profileId(ProfileId.VC20_BSSL_JWT)
                     .build();
 
-            when(credentialRepository.findByHolderDidInAndIdIn(eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
+            when(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
             when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
@@ -1313,7 +1326,7 @@ class PresentationServiceTest {
 
             // Then: Should query with :read stripped (base ID only)
             ArgumentCaptor<List<String>> idCaptor = ArgumentCaptor.forClass(List.class);
-            verify(credentialRepository).findByHolderDidInAndIdIn(eq(HOLDER_DIDS), idCaptor.capture());
+            verify(credentialRepository).findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), idCaptor.capture());
 
             List<String> queriedIds = idCaptor.getValue();
             assertThat(queriedIds).containsExactly(credentialId);  // Action suffix stripped

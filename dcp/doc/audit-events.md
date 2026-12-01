@@ -25,6 +25,7 @@ Every `DcpAuditEvent` stored in MongoDB contains these fields:
 | Field | Type | Description |
 |---|---|---|
 | `id` | `String` | MongoDB document ID (auto-assigned) |
+| `participantContextId` | `String` | Owning participant context ID. Defaults to `ParticipantContext.DEFAULT_ID` (`"default"`) when not set explicitly, so single-participant hosts need no changes. |
 | `eventType` | `DcpAuditEventType` | The event type label (human-readable JSON value) |
 | `timestamp` | `Instant` | UTC timestamp, set automatically at build time |
 | `description` | `String` | Human-readable summary of what happened |

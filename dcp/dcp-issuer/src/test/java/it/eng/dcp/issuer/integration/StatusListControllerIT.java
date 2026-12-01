@@ -129,6 +129,7 @@ class StatusListControllerIT extends BaseIssuerIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .holderPid("holder-pid")
                 .holderDid("did:web:holder.example.com")
                 .credentialIds(List.of(credentialId))

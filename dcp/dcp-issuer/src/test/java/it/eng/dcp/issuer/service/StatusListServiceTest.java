@@ -27,6 +27,7 @@ class StatusListServiceTest {
     private static final String ISSUER_DID = "did:web:issuer.example.com";
     private static final String BASE_URL = "http://issuer.example.com:8084";
     private static final String PURPOSE = StatusListService.REVOCATION_PURPOSE;
+    private static final String PARTICIPANT_ID = "default";
 
     @Mock
     private StatusListRepository statusListRepository;
@@ -47,13 +48,13 @@ class StatusListServiceTest {
     @Test
     @DisplayName("The first allocation creates a signed list at a resolvable URL and leaves the bit at 0")
     void allocateStatusEntry_createsNewList() {
-        when(statusListRepository.findFirstByIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(
-                ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT)).thenReturn(Optional.empty());
+        when(statusListRepository.findFirstByParticipantContextIdAndIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(
+                PARTICIPANT_ID, ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT)).thenReturn(Optional.empty());
         when(statusListRepository.save(any(StatusList.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(credentialGenerator.generate(any())).thenReturn("signed-jwt");
 
         StatusListService.StatusListEntry entry =
-                statusListService.allocateStatusEntry(ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT);
+                statusListService.allocateStatusEntry(PARTICIPANT_ID, ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT);
 
         StatusList saved = captureSaved();
         assertEquals(0, entry.index());
@@ -71,12 +72,12 @@ class StatusListServiceTest {
     @DisplayName("A trailing slash in the base URL does not double the slash of the status list URL")
     void allocateStatusEntry_trailingSlashBaseUrl() {
         issuerProperties.setBaseUrl(BASE_URL + "/");
-        when(statusListRepository.findFirstByIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(any(), any(), any()))
+        when(statusListRepository.findFirstByParticipantContextIdAndIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(any(), any(), any(), any()))
                 .thenReturn(Optional.empty());
         when(statusListRepository.save(any(StatusList.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         StatusListService.StatusListEntry entry =
-                statusListService.allocateStatusEntry(ISSUER_DID, PURPOSE, ProfileId.VC11_SL2021_JWT);
+                statusListService.allocateStatusEntry(PARTICIPANT_ID, ISSUER_DID, PURPOSE, ProfileId.VC11_SL2021_JWT);
 
         assertTrue(entry.statusListCredential().startsWith(BASE_URL + "/issuer/status/"));
     }
@@ -85,12 +86,12 @@ class StatusListServiceTest {
     @DisplayName("Allocation continues the existing list and does not re-sign it, because no status bit changed")
     void allocateStatusEntry_existingList_nextIndex() {
         StatusList existing = list(ProfileId.VC11_SL2021_JWT, 16, 5);
-        when(statusListRepository.findFirstByIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(
-                ISSUER_DID, PURPOSE, ProfileId.VC11_SL2021_JWT)).thenReturn(Optional.of(existing));
+        when(statusListRepository.findFirstByParticipantContextIdAndIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(
+                PARTICIPANT_ID, ISSUER_DID, PURPOSE, ProfileId.VC11_SL2021_JWT)).thenReturn(Optional.of(existing));
         when(statusListRepository.save(existing)).thenReturn(existing);
 
         StatusListService.StatusListEntry entry =
-                statusListService.allocateStatusEntry(ISSUER_DID, PURPOSE, ProfileId.VC11_SL2021_JWT);
+                statusListService.allocateStatusEntry(PARTICIPANT_ID, ISSUER_DID, PURPOSE, ProfileId.VC11_SL2021_JWT);
 
         assertEquals(5, entry.index());
         assertEquals(existing.getUrl(), entry.statusListCredential());
@@ -104,12 +105,12 @@ class StatusListServiceTest {
     void allocateStatusEntry_revokedIndexNotReused() {
         StatusList existing = list(ProfileId.VC20_BSSL_JWT, 16, 2);
         existing.setBit(1);
-        when(statusListRepository.findFirstByIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(any(), any(), any()))
+        when(statusListRepository.findFirstByParticipantContextIdAndIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(any(), any(), any(), any()))
                 .thenReturn(Optional.of(existing));
         when(statusListRepository.save(existing)).thenReturn(existing);
 
         StatusListService.StatusListEntry entry =
-                statusListService.allocateStatusEntry(ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT);
+                statusListService.allocateStatusEntry(PARTICIPANT_ID, ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT);
 
         assertEquals(2, entry.index());
         assertTrue(existing.isSet(1));
@@ -119,12 +120,12 @@ class StatusListServiceTest {
     @DisplayName("A full list makes allocation start a new list")
     void allocateStatusEntry_fullList_createsNewList() {
         StatusList full = list(ProfileId.VC20_BSSL_JWT, 8, 8);
-        when(statusListRepository.findFirstByIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(any(), any(), any()))
+        when(statusListRepository.findFirstByParticipantContextIdAndIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(any(), any(), any(), any()))
                 .thenReturn(Optional.of(full));
         when(statusListRepository.save(any(StatusList.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         StatusListService.StatusListEntry entry =
-                statusListService.allocateStatusEntry(ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT);
+                statusListService.allocateStatusEntry(PARTICIPANT_ID, ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT);
 
         assertEquals(0, entry.index());
         assertNotEquals(full.getUrl(), entry.statusListCredential());
@@ -147,7 +148,7 @@ class StatusListServiceTest {
     @Test
     @DisplayName("Allocation retries after a concurrent update of the list")
     void allocateStatusEntry_optimisticLockConflict_retries() {
-        when(statusListRepository.findFirstByIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(any(), any(), any()))
+        when(statusListRepository.findFirstByParticipantContextIdAndIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(any(), any(), any(), any()))
                 .thenReturn(Optional.of(list(ProfileId.VC20_BSSL_JWT, 16, 3)))
                 .thenReturn(Optional.of(list(ProfileId.VC20_BSSL_JWT, 16, 4)));
         when(statusListRepository.save(any(StatusList.class)))
@@ -155,7 +156,7 @@ class StatusListServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         StatusListService.StatusListEntry entry =
-                statusListService.allocateStatusEntry(ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT);
+                statusListService.allocateStatusEntry(PARTICIPANT_ID, ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT);
 
         assertEquals(4, entry.index());
         verify(statusListRepository, times(2)).save(any());
@@ -164,22 +165,22 @@ class StatusListServiceTest {
     @Test
     @DisplayName("Allocation gives up after repeated concurrent updates")
     void allocateStatusEntry_persistentConflict_throws() {
-        when(statusListRepository.findFirstByIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(any(), any(), any()))
+        when(statusListRepository.findFirstByParticipantContextIdAndIssuerDidAndStatusPurposeAndProfileOrderByCreatedAtDesc(any(), any(), any(), any()))
                 .thenAnswer(invocation -> Optional.of(list(ProfileId.VC20_BSSL_JWT, 16, 3)));
         when(statusListRepository.save(any(StatusList.class))).thenThrow(new OptimisticLockingFailureException("conflict"));
 
         assertThrows(IllegalStateException.class,
-                () -> statusListService.allocateStatusEntry(ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT));
+                () -> statusListService.allocateStatusEntry(PARTICIPANT_ID, ISSUER_DID, PURPOSE, ProfileId.VC20_BSSL_JWT));
     }
 
     @Test
     @DisplayName("Revoke sets the bit to 1 and re-signs the list")
     void revoke_setsBitAndResigns() {
         StatusList existing = list(ProfileId.VC20_BSSL_JWT, 16, 3);
-        when(statusListRepository.findById("list-1")).thenReturn(Optional.of(existing));
+        when(statusListRepository.findByParticipantContextIdAndId(PARTICIPANT_ID, "list-1")).thenReturn(Optional.of(existing));
         when(credentialGenerator.generate(existing)).thenReturn("re-signed-jwt");
 
-        assertTrue(statusListService.revoke("list-1", 2));
+        assertTrue(statusListService.revoke(PARTICIPANT_ID, "list-1", 2));
 
         StatusList saved = captureSaved();
         assertTrue(saved.isSet(2));
@@ -192,9 +193,9 @@ class StatusListServiceTest {
     void revoke_alreadyRevoked_noChange() {
         StatusList existing = list(ProfileId.VC20_BSSL_JWT, 16, 3);
         existing.setBit(2);
-        when(statusListRepository.findById("list-1")).thenReturn(Optional.of(existing));
+        when(statusListRepository.findByParticipantContextIdAndId(PARTICIPANT_ID, "list-1")).thenReturn(Optional.of(existing));
 
-        assertFalse(statusListService.revoke("list-1", 2));
+        assertFalse(statusListService.revoke(PARTICIPANT_ID, "list-1", 2));
 
         verify(statusListRepository, never()).save(any());
         verifyNoInteractions(credentialGenerator);
@@ -203,25 +204,37 @@ class StatusListServiceTest {
     @Test
     @DisplayName("Revoke rejects an unknown list")
     void revoke_unknownList_throws() {
-        when(statusListRepository.findById("missing")).thenReturn(Optional.empty());
+        when(statusListRepository.findByParticipantContextIdAndId(PARTICIPANT_ID, "missing")).thenReturn(Optional.empty());
 
-        assertThrows(NoSuchElementException.class, () -> statusListService.revoke("missing", 0));
+        assertThrows(NoSuchElementException.class, () -> statusListService.revoke(PARTICIPANT_ID, "missing", 0));
     }
 
     @Test
     @DisplayName("Revoke rejects a blank list ID without querying the repository")
     void revoke_blankListId_throws() {
-        assertThrows(NoSuchElementException.class, () -> statusListService.revoke(" ", 0));
+        assertThrows(NoSuchElementException.class, () -> statusListService.revoke(PARTICIPANT_ID, " ", 0));
         verifyNoInteractions(statusListRepository);
     }
 
     @Test
     @DisplayName("Revoke rejects an index that was never allocated")
     void revoke_unallocatedIndex_throws() {
-        when(statusListRepository.findById("list-1")).thenReturn(Optional.of(list(ProfileId.VC20_BSSL_JWT, 16, 3)));
+        when(statusListRepository.findByParticipantContextIdAndId(PARTICIPANT_ID, "list-1"))
+                .thenReturn(Optional.of(list(ProfileId.VC20_BSSL_JWT, 16, 3)));
 
-        assertThrows(IllegalArgumentException.class, () -> statusListService.revoke("list-1", 3));
-        assertThrows(IllegalArgumentException.class, () -> statusListService.revoke("list-1", -1));
+        assertThrows(IllegalArgumentException.class, () -> statusListService.revoke(PARTICIPANT_ID, "list-1", 3));
+        assertThrows(IllegalArgumentException.class, () -> statusListService.revoke(PARTICIPANT_ID, "list-1", -1));
+        verify(statusListRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Revoke rejects a list owned by a different participant context")
+    void revoke_differentParticipant_notFound() {
+        when(statusListRepository.findByParticipantContextIdAndId("other-participant", "list-1"))
+                .thenReturn(Optional.empty());
+
+        assertThrows(NoSuchElementException.class,
+                () -> statusListService.revoke("other-participant", "list-1", 0));
         verify(statusListRepository, never()).save(any());
     }
 
@@ -274,6 +287,7 @@ class StatusListServiceTest {
     private static StatusList list(ProfileId profile, int size, int nextIndex) {
         return StatusList.Builder.newInstance()
                 .id("list-1")
+                .participantContextId(PARTICIPANT_ID)
                 .url(BASE_URL + "/issuer/status/list-1")
                 .issuerDid(ISSUER_DID)
                 .statusPurpose(PURPOSE)
