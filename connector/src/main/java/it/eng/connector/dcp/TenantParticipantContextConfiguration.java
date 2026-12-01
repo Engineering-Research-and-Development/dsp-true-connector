@@ -1,0 +1,61 @@
+package it.eng.connector.dcp;
+
+import it.eng.dcp.common.config.DcpProperties;
+import it.eng.dcp.common.config.DidDocumentConfig;
+import it.eng.dcp.common.participant.ParticipantAdminAuthorization;
+import it.eng.dcp.common.participant.ParticipantContextProvider;
+import it.eng.dcp.common.participant.ParticipantContextResolver;
+import it.eng.tools.repository.TenantRepository;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * Registers the connector tenant adapter when DCP uses path-based participant resolution.
+ */
+@Configuration
+@ConditionalOnClass(name = "it.eng.dcp.common.participant.ParticipantContextProvider")
+@ConditionalOnProperty(name = "dcp.participant.resolver", havingValue = "path")
+@Conditional(DcpModuleEnabledCondition.class)
+public class TenantParticipantContextConfiguration {
+
+    /**
+     * Creates the tenant-backed participant provider.
+     *
+     * @param tenantRepository the connector tenant registry
+     * @param dcpProperties the shared DCP configuration
+     * @param didDocumentConfig the DCP DID document configuration
+     * @return the tenant participant provider
+     */
+    @Bean
+    public ParticipantContextProvider tenantParticipantContextProvider(TenantRepository tenantRepository,
+                                                                       DcpProperties dcpProperties,
+                                                                       DidDocumentConfig didDocumentConfig) {
+        return new TenantParticipantContextProvider(tenantRepository, dcpProperties, didDocumentConfig);
+    }
+
+    /**
+     * Creates the connector tenant-bound administration authorization hook.
+     *
+     * @return the tenant administration authorization
+     */
+    @Bean
+    public ParticipantAdminAuthorization tenantParticipantAdminAuthorization() {
+        return new TenantParticipantAdminAuthorization();
+    }
+
+    /**
+     * Creates the filter that scopes connector tenant context to DCP requests.
+     *
+     * @param resolver the DCP request participant resolver
+     * @param provider the tenant participant provider
+     * @return the participant context filter
+     */
+    @Bean
+    public TenantParticipantContextFilter tenantParticipantContextFilter(ParticipantContextResolver resolver,
+                                                                         ParticipantContextProvider provider) {
+        return new TenantParticipantContextFilter(resolver, provider);
+    }
+}
