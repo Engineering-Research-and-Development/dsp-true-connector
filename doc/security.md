@@ -916,6 +916,10 @@ The admin zone always uses the configured provider, never DCP. The flag is indep
 `dcp.enabled=true` stays a startup error. In the CI stacks `application.auth.dcp.enabled` follows
 `CONNECTOR_A_DCP_ENABLED` / `CONNECTOR_B_DCP_ENABLED`, so only `ci/docker/docker-compose-dcp.yml` turns it on.
 
+Outbound protocol requests follow the same flag as the peer must: with `dcp.vp.enabled=true` they carry a Self-Issued ID Token
+addressed to the target's DID (resolved from `<target base URL>/.well-known/did.json`), so set `dcp.vp.enabled` and
+`application.auth.dcp.enabled` together.
+
 With `dcp.participant.resolver=path` the participant is the path segment before a DCP base path
 (`/<participantId>/dcp/...`); a DSP tenant path such as `/{tenantId}/catalog/request` then resolves to no
 participant and gets 401 until a DSP-zone resolver is added with the multi-participant work (#439).
