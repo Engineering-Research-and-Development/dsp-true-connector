@@ -74,7 +74,7 @@ final class DefaultKeyProviderFixture {
         DcpProperties properties = new DcpProperties();
         properties.setKeyGracePeriod(GRACE_PERIOD);
         // Without a registered active key, the first rotation would not retire the initial key
-        metadataService.saveNewKeyMetadata(alias);
+        metadataService.saveNewKeyMetadata(participantId, alias);
 
         ParticipantContext participant = new ParticipantContext(participantId, did,
                 new SigningKeyReference(keystore.toString(), alias), List.of(), Map.of(), null,
@@ -99,7 +99,8 @@ final class DefaultKeyProviderFixture {
     }
 
     private static KeyMetadata expire(KeyMetadata meta) {
-        return KeyMetadata.Builder.newInstance().id(meta.getId()).alias(meta.getAlias())
+        return KeyMetadata.Builder.newInstance().id(meta.getId())
+                .participantContextId(meta.getParticipantContextId()).alias(meta.getAlias())
                 .createdAt(meta.getCreatedAt()).active(false).archived(true)
                 .archivedAt(meta.getArchivedAt().minus(GRACE_PERIOD.multipliedBy(2))).build();
     }
@@ -127,11 +128,11 @@ final class DefaultKeyProviderFixture {
             store.add(saved);
             return saved;
         });
-        when(repository.findByActiveTrue()).thenAnswer(invocation ->
+        when(repository.findByParticipantContextIdAndActiveTrue(anyString())).thenAnswer(invocation ->
                 store.stream().filter(KeyMetadata::isActive).findFirst());
-        when(repository.findByAlias(anyString())).thenAnswer(invocation ->
-                store.stream().filter(meta -> meta.getAlias().equals(invocation.<String>getArgument(0))).findFirst());
-        when(repository.findByArchivedTrue()).thenAnswer(invocation ->
+        when(repository.findByParticipantContextIdAndAlias(anyString(), anyString())).thenAnswer(invocation ->
+                store.stream().filter(meta -> meta.getAlias().equals(invocation.<String>getArgument(1))).findFirst());
+        when(repository.findByParticipantContextIdAndArchivedTrue(anyString())).thenAnswer(invocation ->
                 store.stream().filter(KeyMetadata::isArchived).toList());
         return repository;
     }
