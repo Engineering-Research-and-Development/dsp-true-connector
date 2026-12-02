@@ -131,7 +131,8 @@ public class DcpProperties {
          * base paths are always reserved in addition.
          */
         private Set<String> reservedIds = new LinkedHashSet<>(List.of(
-                "internal", "api", "actuator", ".well-known", "connector", "catalog", "negotiations", "transfers"));
+                "internal", "api", "actuator", ".well-known", "connector", "catalog", "negotiations", "transfers",
+                "consumer"));
     }
 
     /**
