@@ -48,12 +48,23 @@ class TenantParticipantAdminAuthorizationTest {
     }
 
     @Test
-    @DisplayName("a super-admin may administer every participant")
-    void superAdminMayAdministerAnyTenant() {
+    @DisplayName("a super-admin cannot administer any participant")
+    void superAdminIsDenied() {
         Authentication superAdmin = authentication(user(null, Role.SUPER_ADMIN));
 
-        assertTrue(authorization.isAllowed(superAdmin, tenantA));
-        assertTrue(authorization.isAllowed(superAdmin, tenantB));
+        assertFalse(authorization.isAllowed(superAdmin, tenantA));
+        assertFalse(authorization.isAllowed(superAdmin, tenantB));
+    }
+
+    @Test
+    @DisplayName("a principal with both admin roles is denied")
+    void superAdminWithAdminAuthorityIsDenied() {
+        Authentication adminAndSuperAdmin = new UsernamePasswordAuthenticationToken(
+                "admin", "credentials", List.of(
+                        new SimpleGrantedAuthority(Role.ADMIN.authorityName()),
+                        new SimpleGrantedAuthority(Role.SUPER_ADMIN.authorityName())));
+
+        assertFalse(authorization.isAllowed(adminAndSuperAdmin, tenantA));
     }
 
     @Test

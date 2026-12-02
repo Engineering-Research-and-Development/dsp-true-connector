@@ -22,7 +22,7 @@ public class TenantParticipantAdminAuthorization implements ParticipantAdminAuth
      *
      * @param principal the authenticated administration principal
      * @param participant the participant to administer
-     * @return {@code true} when the principal is a super-admin or an admin bound to this tenant
+     * @return {@code true} when the principal is a tenant admin bound to this participant
      */
     @Override
     public boolean isAllowed(Principal principal, ParticipantContext participant) {
@@ -30,7 +30,7 @@ public class TenantParticipantAdminAuthorization implements ParticipantAdminAuth
             return false;
         }
         if (hasRole(authentication, Role.SUPER_ADMIN)) {
-            return true;
+            return false;
         }
         if (!hasRole(authentication, Role.ADMIN)) {
             return false;

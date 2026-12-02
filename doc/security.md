@@ -477,8 +477,8 @@ The adapter checks the tenant registry on every participant lookup, so a newly c
 available without restart and a disabled tenant is unusable on the next request. For path-routed DCP
 requests, the connector sets `TenantContextHolder` from the enabled participant and clears it when
 request processing ends. Unknown or disabled participants do not get another tenant's context and are
-rejected by DCP request handling. DCP administration allows a tenant `ROLE_ADMIN` only for its own
-tenant; `ROLE_SUPER_ADMIN` may administer any tenant.
+rejected by DCP request handling. DCP participant administration allows a tenant `ROLE_ADMIN` only
+for its own tenant; `ROLE_SUPER_ADMIN` is denied by the participant-admin authorization hook.
 
 `dcp.participant.resolver` remains `fixed` by default. The adapter is registered only when the DCP SPI
 is present and at least one of `dcp.holder.enabled` or `dcp.verifier.enabled` is enabled. Setting both
