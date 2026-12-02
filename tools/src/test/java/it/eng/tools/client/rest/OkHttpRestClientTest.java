@@ -18,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
@@ -553,6 +554,33 @@ public class OkHttpRestClientTest {
         assertEquals(1, callCount.get());
         verify(credentialUtils, Mockito.never()).invalidateCachedCredentials();
         verify(okHttpClient, Mockito.times(1)).newCall(any(Request.class));
+    }
+
+    @Test
+    @DisplayName("Send protocol request with Supplier - DCP outbound uses the target-addressed credentials, not the supplier")
+    public void sendRequestProtocolSupplier_dcpOutbound_usesTargetCredentials() throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode jsonNode = mapper.readTree("{\"test\": \"example\"}");
+
+        when(okHttpClient.newCall(any(Request.class))).thenReturn(call);
+        when(call.execute()).thenReturn(response);
+        when(response.code()).thenReturn(200);
+        when(response.isSuccessful()).thenReturn(true);
+        when(response.body()).thenReturn(responseBody);
+        when(responseBody.string()).thenReturn("Success");
+        when(credentialUtils.isDcpOutboundEnabled()).thenReturn(true);
+        when(credentialUtils.getConnectorCredentials(TARGET_ADDRESS)).thenReturn("Bearer si-token");
+
+        Supplier<String> authorizationSupplier = () -> {
+            throw new AssertionError("the supplier must not be used when DCP outbound is enabled");
+        };
+
+        GenericApiResponse<String> apiResponse = okHttpRestClient.sendRequestProtocol(TARGET_ADDRESS, jsonNode, authorizationSupplier);
+
+        assertTrue(apiResponse.isSuccess());
+        ArgumentCaptor<Request> request = ArgumentCaptor.forClass(Request.class);
+        verify(okHttpClient).newCall(request.capture());
+        assertEquals("Bearer si-token", request.getValue().header("Authorization"));
     }
 
     @Test

@@ -143,12 +143,16 @@ public class OkHttpRestClient {
 	}
 
 	// Obtains the Authorization header first: when no M2M token is available the request is not sent,
-	// rather than sent without credentials.
+	// rather than sent without credentials. With DCP outbound enabled the header is a Self-Issued ID Token
+	// addressed to the target's DID (falling back to the provider credentials), because a DCP-authenticated
+	// protocol chain accepts nothing else.
 	private ProtocolResult executeProtocolRequest(String targetAddress, JsonNode jsonNode,
 			Supplier<String> authorizationSupplier, String tenantId) {
 		String authorization;
 		try {
-			authorization = authorizationSupplier.get();
+			authorization = credentialUtils.isDcpOutboundEnabled()
+					? credentialUtils.getConnectorCredentials(targetAddress)
+					: authorizationSupplier.get();
 		} catch (M2mTokenUnavailableException e) {
 			log.error("Request to {} not sent: no access token available ({})", targetAddress, e.getMessage());
 			return new ProtocolResult(0, GenericApiResponse.error(TOKEN_UNAVAILABLE_MESSAGE));

@@ -78,6 +78,13 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- Spring Security for the DCP protocol authentication component; hosts without security omit it -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <!-- Spring TX for @Transactional -->
         <dependency>
             <groupId>org.springframework</groupId>

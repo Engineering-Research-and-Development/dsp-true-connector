@@ -143,6 +143,15 @@ public class CredentialUtils {
 	}
 
 	/**
+	 * Tells whether outbound protocol requests carry a DCP Self-Issued ID Token.
+	 *
+	 * @return {@code true} when {@code dcp.vp.enabled=true} and the DCP services are available
+	 */
+	public boolean isDcpOutboundEnabled() {
+		return vpEnabled && selfIssuedIdTokenService != null && participantContextProvider != null;
+	}
+
+	/**
 	 * Retrieves connector credentials for protocol communication to a specific target.
 	 *
 	 * <p>When DCP is enabled ({@code dcp.vp.enabled=true}):
@@ -173,7 +182,7 @@ public class CredentialUtils {
 	 * @throws M2mTokenUnavailableException in {@code KEYCLOAK} mode, when the fallback token could not be obtained
 	 */
 	public String getConnectorCredentials(String targetUrl) {
-		if (vpEnabled && selfIssuedIdTokenService != null && participantContextProvider != null) {
+		if (isDcpOutboundEnabled()) {
 			try {
 				if (targetUrl == null || targetUrl.isBlank()) {
 					log.warn("No target URL provided for VP JWT generation - falling back to provider credentials");
