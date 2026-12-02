@@ -465,6 +465,29 @@ tenant for the request from the principal:
 These rules are identical in `INTERNAL` mode: a seeded tenant user that sends `X-Tenant-Id` now gets
 403 (before, the header was ignored). `/internal/**` never reads the header.
 
+#### DCP tenant identity and request context
+
+The connector keeps the DCP participant adapter opt-in. With
+`dcp.participant.resolver=path`, each enabled tenant maps to a participant whose DID is
+`did:web:<configured-host>:<tenantId>` and whose local DCP service endpoints include the tenant path.
+The host comes from `dcp.base-url`, or from `dcp.host` and the server port. DCP transport remains HTTPS
+unless the development-only `dcp.allow-insecure-http=true` setting is enabled.
+
+The adapter checks the tenant registry on every participant lookup, so a newly created tenant is
+available without restart and a disabled tenant is unusable on the next request. For path-routed DCP
+requests, the connector sets `TenantContextHolder` from the enabled participant and clears it when
+request processing ends. Unknown or disabled participants do not get another tenant's context and are
+rejected by DCP request handling. DCP participant administration allows a tenant `ROLE_ADMIN` only
+for its own tenant; `ROLE_SUPER_ADMIN` is denied by the participant-admin authorization hook.
+
+`dcp.participant.resolver` remains `fixed` by default. The adapter is registered only when the DCP SPI
+is present and at least one of `dcp.holder.enabled` or `dcp.verifier.enabled` is enabled. Setting both
+to `false` disables the DCP modules and the adapter. This is separate from
+`application.auth.dcp.enabled`, which selects DCP authentication on the DSP protocol security chain;
+neither setting removes the DCP dependencies from the connector's Maven/runtime classpath.
+Moving those dependencies to a separate DCP project and making connector consumption optional is
+tracked in #473.
+
 #### User management
 
 In `KEYCLOAK` mode the connector does not create, list or change users. `UserAPIController` and

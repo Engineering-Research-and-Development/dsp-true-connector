@@ -34,8 +34,9 @@ public class TenantService {
 
     private static final Pattern TENANT_ID_PATTERN =
             Pattern.compile("^[a-zA-Z0-9-]+$");
-    // Tenant-prefixed paths of this tenant ID would fall into the /internal/** security chain.
-    private static final String RESERVED_TENANT_ID = ApiEndpoints.INTERNAL_ROOT.substring(1);
+    private static final Set<String> RESERVED_TENANT_PATH_IDS = Set.of(
+            ApiEndpoints.INTERNAL_ROOT.substring(1), "api", "actuator", ".well-known",
+            "connector", "catalog", "negotiations", "transfers", "consumer");
     private static final int REALM_MAX_LENGTH = 255;
     private static final String MASTER_REALM = "master";
     private static final Pattern BUCKET_NAME_PATTERN =
@@ -56,6 +57,7 @@ public class TenantService {
     private final BucketConnectionVerificationService bucketConnectionVerificationService;
     private final String baseCallbackAddress;
     private final Set<String> reservedRealms;
+    private final Set<String> reservedTenantIds;
 
     /**
      * Constructs the service with its repository, audit publisher, S3 provisioning
@@ -73,6 +75,8 @@ public class TenantService {
      *                                 injected from {@code application.keycloak.platform-realm}
      * @param adminRealm               the admin realm name, reserved and never assignable to a tenant;
      *                                 injected from {@code application.keycloak.admin-realm}
+     * @param dcpBasePath              the DCP Holder service base path
+     * @param issuerBasePath           the DCP Issuer service base path
      */
     public TenantService(TenantRepository tenantRepository,
                          AuditEventPublisher auditEventPublisher,
@@ -82,7 +86,9 @@ public class TenantService {
                          BucketConnectionVerificationService bucketConnectionVerificationService,
                          @Value("${application.baseURL}") String baseCallbackAddress,
                          @Value("${application.keycloak.platform-realm:platform}") String platformRealm,
-                         @Value("${application.keycloak.admin-realm:connector-admin}") String adminRealm) {
+                         @Value("${application.keycloak.admin-realm:connector-admin}") String adminRealm,
+                         @Value("${dcp.base-path.dcp:dcp}") String dcpBasePath,
+                         @Value("${dcp.base-path.issuer:issuer}") String issuerBasePath) {
         this.tenantRepository = tenantRepository;
         this.auditEventPublisher = auditEventPublisher;
         this.s3BucketProvisionService = s3BucketProvisionService;
@@ -92,6 +98,13 @@ public class TenantService {
         this.baseCallbackAddress = baseCallbackAddress;
         this.reservedRealms = Set.of(MASTER_REALM,
                 platformRealm.toLowerCase(Locale.ROOT), adminRealm.toLowerCase(Locale.ROOT));
+        Set<String> reservedIds = new HashSet<>();
+        RESERVED_TENANT_PATH_IDS.stream()
+                .map(TenantService::normalizeTenantPathId)
+                .forEach(reservedIds::add);
+        addReservedTenantPath(reservedIds, dcpBasePath);
+        addReservedTenantPath(reservedIds, issuerBasePath);
+        this.reservedTenantIds = Set.copyOf(reservedIds);
     }
 
     /**
@@ -183,7 +196,7 @@ public class TenantService {
      * @param tenant the tenant to save; {@code id} must be provided and valid
      * @param credentialsRequest optional request-only bucket credential fields
      * @return the saved tenant
-     * @throws IllegalArgumentException if the id format is invalid or reserved ({@code internal}), the id
+     * @throws IllegalArgumentException if the id format is invalid or reserved for a security or protocol path, the id
      *                                  already exists,
      *                                  another tenant already owns the resolved bucket name,
      *                                  or a tenant with the same participantId already exists
@@ -198,9 +211,9 @@ public class TenantService {
             throw new IllegalArgumentException(
                     "Tenant id '" + tenantId + "' is invalid: only alphanumeric characters and hyphens are allowed.");
         }
-        if (RESERVED_TENANT_ID.equalsIgnoreCase(tenantId)) {
+        if (reservedTenantIds.contains(normalizeTenantPathId(tenantId))) {
             throw new IllegalArgumentException(
-                    "Tenant id '" + tenantId + "' is invalid: '" + RESERVED_TENANT_ID + "' is reserved.");
+                    "Tenant id '" + tenantId + "' is invalid: it is reserved for a security or protocol path.");
         }
         tenantRepository.findById(tenantId)
                 .ifPresent(existing -> {
@@ -411,6 +424,22 @@ public class TenantService {
                 .build());
         log.info("Updated tenant: {}", tenantId);
         return saved;
+    }
+
+    private static void addReservedTenantPath(Set<String> reservedIds, String configuredPath) {
+        if (StringUtils.hasText(configuredPath)) {
+            String normalizedPath = normalizeTenantPathId(configuredPath);
+            if (StringUtils.hasText(normalizedPath)) {
+                reservedIds.add(normalizedPath);
+            }
+        }
+    }
+
+    private static String normalizeTenantPathId(String path) {
+        if (!StringUtils.hasText(path)) {
+            return "";
+        }
+        return path.trim().replaceAll("^/+|/+$", "").toLowerCase(Locale.ROOT);
     }
 
     /**

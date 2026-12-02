@@ -376,12 +376,16 @@ With only the properties above a DCP node serves one participant, `default`, wit
 |---|---|---|---|
 | `dcp.participant.resolver` | No | `fixed` | `fixed`: every request addresses the single participant. `path`: the participant is the path segment before the DCP base path (`/<participantId>/dcp/...`, `/<participantId>/issuer/...`); an unscoped request resolves to no participant. |
 | `dcp.participant.id` | No | `default` | ID of the single participant built from the `dcp.*` properties. |
-| `dcp.participant.reserved-ids` | No | `internal`, `api`, `actuator`, `.well-known`, `connector`, `catalog`, `negotiations`, `transfers` | IDs the path resolver never resolves, because they collide with zone prefixes. The configured base paths are always reserved as well. |
+| `dcp.participant.reserved-ids` | No | `internal`, `api`, `actuator`, `.well-known`, `connector`, `catalog`, `negotiations`, `transfers`, `consumer` | IDs the path resolver never resolves, because they collide with zone prefixes. The configured base paths are always reserved as well. |
 | `dcp.base-path.dcp` | No | `dcp` | Base path of the Holder / Credential Service endpoints. |
 | `dcp.base-path.issuer` | No | `issuer` | Base path of the Issuer endpoints, including the status lists. |
 | `dcp.key-grace-period` | No | `PT24H` | How long the public key of a rotated signing key stays published in the DID document, so tokens signed just before the rotation still verify. |
 
 An unknown or disabled participant gets `404` before any token validation. A host that defines its own `ParticipantContextProvider`, `ParticipantContextResolver`, `ParticipantKeyProvider` or `ParticipantAdminAuthorization` bean replaces the default of that type.
+
+In the TRUE Connector, `dcp.participant.resolver=path` activates the tenant participant adapter: enabled tenant IDs become participant IDs and are checked against the tenant registry on every lookup. The adapter is registered only when the DCP SPI is present and at least one of `dcp.holder.enabled` or `dcp.verifier.enabled` is `true` (both default to `true`). With the default `fixed` resolver, connector behavior remains single-participant. Disabling both DCP modules prevents the adapter from registering; it does not remove the DCP libraries from the connector classpath.
+
+Removing those libraries from the base connector and publishing DCP independently is tracked in #473.
 
 ```properties
 dcp.participant.resolver=fixed
