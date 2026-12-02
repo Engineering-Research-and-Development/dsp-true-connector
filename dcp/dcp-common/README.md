@@ -70,6 +70,33 @@ The DID documents this library serves (`DidDocumentService`) list their key unde
 - An embedded verification method in a relationship is recognized by its `id` only. Its key is used only if the same method is also listed under `verificationMethod`. Otherwise the token is rejected.
 - When a `kid` matches no key of a cached DID document, the document is fetched again once (at most every 30 s per document), so a participant that has just rotated its key is accepted.
 
+### Security contract
+
+The library owns DCP protocol authentication only; the host decides how its administration endpoints are protected. It publishes its endpoints as data and ships a fail-closed default for hosts without security. Spring Security is an **optional** dependency: a standalone host adds `spring-boot-starter-security` to get the defaults, and a host without it has no HTTP security from this library at all. The design is in [D-ARC-008](../../doc/decisions/architecture/D-ARC-008-endpoint-zone-security.md).
+
+**Endpoint groups.** `DcpEndpointGroups.from(DcpProperties)` (or `of(dcpBasePath, issuerBasePath)`) returns the groups for the configured `dcp.base-path.*`. The groups hold path patterns and no Spring Security types:
+
+| Group | Paths (default base paths) | Authentication |
+|---|---|---|
+| Protocol | `/dcp/**`, `/issuer/**` and their participant-prefixed forms `/*/dcp/**`, `/*/issuer/**` | Self-Issued ID Token (DCP v1.0.1 §4.3.3), validated by `DcpAuthenticationFilter` or by the endpoint itself |
+| Administration | `/api/issuer/**` → `DCP_ISSUER_ADMIN`; `/api/did/**`, `/api/key/**`, `/api/v1/dcp/**`, `/api/dev/token/**` → `DCP_HOLDER_ADMIN` | Host-defined |
+| Public | `/.well-known/did.json`, `/issuer/status/**`, `/*/issuer/status/**`; a DID document at any `/<path>/did.json` (`DcpEndpointGroups.isDidDocumentPath`) | None |
+
+A public endpoint can sit below a protocol or administration pattern (the status lists below `/issuer/**`, a DID document below `/api/issuer`), so a host must evaluate the public group first.
+
+**Authorities.** `DcpAuthorities.DCP_ISSUER_ADMIN` protects the Issuer administration API (approve, reject, key rotation); `DcpAuthorities.DCP_HOLDER_ADMIN` protects the Holder administration endpoints. A host with its own security maps them to its roles (the connector will map them to `ADMIN` and `SUPER_ADMIN`, #446).
+
+**Default chains.** `DcpDefaultSecurityConfiguration` is an auto-configuration that registers its beans only when the host defines no `SecurityFilterChain` (the connector defines its own, so it gets none). Four stateless chains, in this order:
+
+1. Public: the public group, `/actuator/health/**` and `/error` need no credentials.
+2. Administration: HTTP Basic with the users of `dcp.admin.users[n]` (`username`, `password` as a `DelegatingPasswordEncoder` hash, `authorities`). `401` without or with wrong credentials, `403` for a user without the authority of the endpoint. With no user configured every administration request gets `401` (fail closed).
+3. Protocol: lets requests through to the endpoints, which validate the Self-Issued ID Token themselves (the Issuer and the Credential Service). With `dcp.security.protocol-authentication.enabled=true` the chain runs the `DcpAuthenticationFilter` instead, through the host's `DcpCallerVerifier` bean, and answers `401` for a missing or invalid token.
+4. Every other path is denied.
+
+Passwords and their hashes are never logged. See [`CONFIGURATION_PROPERTIES.md`](../CONFIGURATION_PROPERTIES.md#16-administration-users-and-default-security-chains) for the properties.
+
+A host that component-scans `it.eng.dcp.common` must exclude auto-configuration classes from that scan (`@ComponentScan(excludeFilters = @Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class))`), as the Issuer and the Holder and Verifier auto-configurations do, so the "no chain defined by the host" condition is evaluated after the host's own beans.
+
 ### Participant-scoped persistence
 
 `KeyMetadata` and `DcpAuditEvent` (both in this module) each carry a required `participantContextId`. `KeyMetadataRepository`/`KeyMetadataService` scope every finder by it and `KeyMetadata.Builder.build()` rejects a missing value, like the other participant-scoped DCP models. `DcpAuditEvent.Builder.build()` instead defaults it to `ParticipantContext.DEFAULT_ID` when not set explicitly, because its many call sites across every DCP module still go through `DcpAuditEventPublisher`'s convenience method without a real participant ID — full per-event attribution is deferred to #428. `KeyService`'s own public API is unchanged — it still resolves the default participant's keys internally until per-participant key wiring (#427) lands. `it.eng.dcp.common.migration.ParticipantContextMigration` runs once at startup (`ApplicationReadyEvent`), backfilling `default` on any pre-existing document across all participant-scoped DCP collections (holder, issuer and common) that is missing the field, and (re)creating the compound indexes that lead with `participantContextId`. The migration is idempotent: re-running it is a no-op once every document already carries the field.
