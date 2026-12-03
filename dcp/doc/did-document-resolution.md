@@ -27,9 +27,10 @@ development when server TLS is disabled.
 
 `tools.CredentialUtils` resolves the audience DID from a remote service URL when creating an outbound
 Self-Issued ID Token. In fixed mode it fetches the host's root well-known document; the fixed-mode compatibility
-alias above keeps that lookup working when the remote configured DID has a path. In path mode it takes the first
-target URL path segment as the participant ID and fetches `/<participantId>/did.json`. A reserved or missing
-participant path is not resolved through the root document. The DID document's `id` becomes the token audience.
+alias above keeps that lookup working when the remote configured DID has a path. In path mode it first tries
+`/<participantId>/did.json` for a non-reserved first target path segment, then tries the remote host's root
+well-known document for host-only peers. This remote lookup does not change the local rule that a path-mode
+connector's own root endpoint returns 404. The resolved DID document's `id` becomes the token audience.
 
 ## Selecting and serving a participant document
 

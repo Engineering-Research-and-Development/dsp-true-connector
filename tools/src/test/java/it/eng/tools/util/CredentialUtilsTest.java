@@ -126,13 +126,53 @@ class CredentialUtilsTest {
     }
 
     @Test
-    @DisplayName("path mode never resolves an unscoped target through the root DID document")
-    void pathModeDoesNotUseRootDidForUnscopedTarget() throws Exception {
+    @DisplayName("fixed mode resolves the remote root DID document regardless of target path")
+    void fixedModeResolvesRootDidDocumentForTargetWithPath() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.FIXED);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext localParticipant = new ParticipantContext("default", "did:web:connector.example",
+                new SigningKeyReference("keys.p12", "connector"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(localParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(localParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("signed-token");
+        AtomicReference<String> requestedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requestedPath.set(exchange.getRequestURI().getPath());
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer signed-token", authorization);
+            assertEquals("/.well-known/did.json", requestedPath.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("path mode resolves a remote host-only DID from its root document")
+    void pathModeResolvesRemoteHostOnlyDid() throws Exception {
         dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
         ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
-        when(connectorCredentialProviderObjectProvider.getIfAvailable()).thenReturn(connectorCredentialProvider);
-        when(m2mTokenCache.getOrFetch(ArgumentMatchers.eq("connector-m2m"), ArgumentMatchers.any()))
-                .thenReturn("provider-token");
+        ParticipantContext localParticipant = new ParticipantContext("default", "did:web:connector.example",
+                new SigningKeyReference("keys.p12", "connector"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(localParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(localParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("signed-token");
         AtomicReference<String> requestedPath = new AtomicReference<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
@@ -151,9 +191,10 @@ class CredentialUtilsTest {
 
             String authorization = credentialUtils.getConnectorCredentials(targetUrl);
 
-            assertEquals("Bearer provider-token", authorization);
-            assertNull(requestedPath.get());
-            verifyNoInteractions(selfIssuedIdTokenService);
+            assertEquals("Bearer signed-token", authorization);
+            assertEquals("/.well-known/did.json", requestedPath.get());
+            verify(selfIssuedIdTokenService).createStsCompatibleToken(
+                    "did:web:127.0.0.1%3A" + server.getAddress().getPort(), localParticipant, new String[0]);
         } finally {
             server.stop(0);
         }
