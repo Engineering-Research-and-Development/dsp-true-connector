@@ -97,6 +97,35 @@ Passwords and their hashes are never logged. See [`CONFIGURATION_PROPERTIES.md`]
 
 A host that component-scans `it.eng.dcp.common` must exclude auto-configuration classes from that scan (`@ComponentScan(excludeFilters = @Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class))`), as the Issuer and the Holder and Verifier auto-configurations do, so the "no chain defined by the host" condition is evaluated after the host's own beans.
 
+#### Using the library outside the TRUE Connector
+
+1. **Add the dependencies.** `dcp-common` plus the role modules you need (`dcp-holder`, `dcp-verifier`), and `spring-boot-starter-security` yourself, because it is optional in `dcp-common`. Without Spring Security on the classpath the library registers no HTTP security.
+2. **Standalone application with no security of its own.** Define no `SecurityFilterChain` and the default chains apply. Configure the administration users (the only required step; without them every administration request gets `401`):
+
+   ```properties
+   dcp.admin.users[0].username=dcp-admin
+   dcp.admin.users[0].password={bcrypt}$2a$10$<bcrypt hash of the password>
+   dcp.admin.users[0].authorities[0]=DCP_ISSUER_ADMIN
+   dcp.admin.users[0].authorities[1]=DCP_HOLDER_ADMIN
+   ```
+
+   Give each user only the authorities it needs, and keep the hash in a secret store. Adjust `dcp.base-path.dcp` and `dcp.base-path.issuer` if the DCP routes collide with yours; the chains follow them. To have the chain authenticate protocol requests as well, expose a `DcpCallerVerifier` bean (the Verifier module provides `VerifierServiceCallerVerifier`) and set `dcp.security.protocol-authentication.enabled=true`.
+3. **Application with its own security.** As soon as the application defines any `SecurityFilterChain`, the library registers none and ignores `dcp.admin.*`; you protect the endpoints yourself, using the groups and authorities as the contract:
+
+   ```java
+   DcpEndpointGroups groups = DcpEndpointGroups.from(dcpProperties);
+
+   // 1. public first: a public path can sit below a protocol or administration pattern
+   // 2. administration: map DcpAuthorities.DCP_ISSUER_ADMIN / DCP_HOLDER_ADMIN to your roles
+   // 3. protocol: add DcpAuthenticationFilter (with DcpAuthenticationProvider) to authenticate Self-Issued ID Tokens
+   // 4. deny everything else
+   groups.administrationEndpoints().forEach(endpoint ->
+           authorize.requestMatchers(endpoint.pathPattern()).hasAuthority(endpoint.authority()));
+   ```
+
+   Keep the administration and protocol chains separate: an administration credential must not authenticate a protocol call, and the reverse. The connector's `ConnectorSecurityConfig` is a worked example.
+4. **Scan exclusion.** If you component-scan `it.eng.dcp.common` yourself, apply the `AutoConfigurationExcludeFilter` exclusion described above.
+
 ### Participant-scoped persistence
 
 `KeyMetadata` and `DcpAuditEvent` (both in this module) each carry a required `participantContextId`. `KeyMetadataRepository`/`KeyMetadataService` scope every finder by it and `KeyMetadata.Builder.build()` rejects a missing value, like the other participant-scoped DCP models. `DcpAuditEvent.Builder.build()` instead defaults it to `ParticipantContext.DEFAULT_ID` when not set explicitly, because its many call sites across every DCP module still go through `DcpAuditEventPublisher`'s convenience method without a real participant ID — full per-event attribution is deferred to #428. `KeyService`'s own public API is unchanged — it still resolves the default participant's keys internally until per-participant key wiring (#427) lands. `it.eng.dcp.common.migration.ParticipantContextMigration` runs once at startup (`ApplicationReadyEvent`), backfilling `default` on any pre-existing document across all participant-scoped DCP collections (holder, issuer and common) that is missing the field, and (re)creating the compound indexes that lead with `participantContextId`. The migration is idempotent: re-running it is a no-op once every document already carries the field.
