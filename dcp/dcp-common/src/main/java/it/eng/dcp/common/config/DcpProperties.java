@@ -43,8 +43,8 @@ public class DcpProperties {
     private boolean autoRegisterPathEndpoints = true;
 
     /**
-     * Enable legacy convenience endpoints (for example the last-segment alias of a fixed deep-path DID).
-     * This setting applies only to fixed-mode endpoint registration.
+     * Enable fixed-mode compatibility aliases, including the last-segment alias of a deep-path DID and the
+     * root well-known alias for a DID with a path. Path mode never serves the root route.
      * Default: true (for backward compatibility)
      */
     private boolean enableLegacyEndpoints = true;

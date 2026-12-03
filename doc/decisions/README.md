@@ -30,6 +30,8 @@ This directory captures architecturally significant decisions: choices that shap
 | [D-TEC-014](technical/D-TEC-014-credential-service-access-token-format.md) | Credential Service access tokens are holder-signed JWTs bound to the Verifier | Accepted | Technical |
 | [D-TEC-015](../../dcp/doc/decisions/D-TEC-015-credential-delivery-token-forwarding.md) | Authenticate credential callbacks and forward the Holder access token | Accepted | Technical |
 | [D-TEC-016](../../dcp/doc/decisions/D-TEC-016-temporary-did-document-key-publication.md) | Temporary shared-key publication for path-routed DID documents | Accepted | Technical |
+| [D-TEC-017](../../dcp/doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md) | Fixed-mode root DID compatibility for path DIDs | Accepted | Technical |
+| [D-TEC-017](../../dcp/doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md) | Fixed-mode root DID compatibility for path DIDs | Accepted | Technical |
 
 ## Structure
 

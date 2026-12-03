@@ -146,18 +146,11 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
     }
 
     @ParameterizedTest(name = "GET {0} anonymously")
-    @ValueSource(strings = {"/issuer/did.json", "/issuer/.well-known/did.json", "/actuator/health"})
+    @ValueSource(strings = {"/.well-known/did.json", "/issuer/did.json", "/issuer/.well-known/did.json", "/actuator/health"})
     @DisplayName("DID documents and health are public")
     void publicEndpoints_anonymous_return200(String path) throws Exception {
         mockMvc.perform(get(path).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
-    }
-
-    @Test
-    @DisplayName("A path DID is not served from the root well-known route")
-    void rootDidDocument_pathDid_returnsNotFound() throws Exception {
-        mockMvc.perform(get("/.well-known/did.json").accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isNotFound());
     }
 
     @Test

@@ -30,8 +30,8 @@ import java.util.List;
  * Unified DID Document controller supporting multiple endpoint patterns.
  *
  * <p>Supports the W3C DID:web locations: {@code /.well-known/did.json} for a DID without a path and
- * {@code /{pathSegments}/did.json} for a DID with a path. Path mode registers one participant route and resolves
- * its context for each request.
+ * {@code /{pathSegments}/did.json} for a DID with a path. Fixed mode may keep the root route as a compatibility
+ * alias for a path DID; path mode never serves an unscoped root document.
  *
  * <p>Fixed-mode endpoints are registered from the configured DID. Path mode registers one generic route and
  * selects the document from the request's participant context.
@@ -104,12 +104,12 @@ public class GenericDidDocumentController implements InitializingBean {
     }
 
     /**
-     * Serves a host-only DID document at the W3C well-known location.
+     * Serves a DID document at the root well-known location in fixed mode.
      *
      * <p><strong>Endpoint:</strong> {@code GET /.well-known/did.json}
      *
      * @return DID document in JSON format
-     * @throws ParticipantNotFoundException if the deployment uses path resolution or the configured DID has a path
+     * @throws ParticipantNotFoundException if path mode is active or a path DID's legacy alias is disabled
      */
     @GetMapping(value = "/.well-known/did.json")
     public ResponseEntity<DidDocument> getDidDocument() {
@@ -338,8 +338,11 @@ public class GenericDidDocumentController implements InitializingBean {
      * @throws ParticipantNotFoundException if path mode is active or the participant is disabled
      */
     private ParticipantContext servedRootParticipant() {
-        if (dcpProperties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH
-                || !DidPathResolver.extractPathSegments(dcpProperties.getConnectorDid()).isEmpty()) {
+        boolean pathResolver = dcpProperties.getParticipant().getResolver()
+                == DcpProperties.ParticipantResolver.PATH;
+        boolean pathDidWithoutLegacyAlias = !DidPathResolver.extractPathSegments(dcpProperties.getConnectorDid()).isEmpty()
+                && !dcpProperties.isEnableLegacyEndpoints();
+        if (pathResolver || pathDidWithoutLegacyAlias) {
             throw new ParticipantNotFoundException("No unscoped DID document for this deployment");
         }
         return servedParticipant();

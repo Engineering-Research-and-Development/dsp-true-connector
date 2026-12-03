@@ -3,7 +3,8 @@
 This note describes how DCP `did:web` identifiers map to DID document URLs and how the DCP modules serve the
 document for the participant context selected by a request. The participant-context architecture is recorded in
 [D-ARC-007](../../doc/decisions/architecture/D-ARC-007-dcp-participant-context.md). The temporary path-mode key
-publication boundary is recorded in [D-TEC-016](decisions/D-TEC-016-temporary-did-document-key-publication.md).
+publication boundary is recorded in [D-TEC-016](decisions/D-TEC-016-temporary-did-document-key-publication.md);
+the fixed-mode root compatibility alias is recorded in [D-TEC-017](decisions/D-TEC-017-fixed-mode-root-did-compatibility.md).
 
 ## Resolving a `did:web` identifier
 
@@ -22,6 +23,14 @@ URL and cache key. It does not reduce a path DID to the host or substitute the r
 The scheme follows `DcpTransportSecurity`: HTTPS by default; `dcp.allow-insecure-http=true` permits HTTP only for
 development when server TLS is disabled.
 
+## Outbound token audience discovery
+
+`tools.CredentialUtils` resolves the audience DID from a remote service URL when creating an outbound
+Self-Issued ID Token. In fixed mode it fetches the host's root well-known document; the fixed-mode compatibility
+alias above keeps that lookup working when the remote configured DID has a path. In path mode it takes the first
+target URL path segment as the participant ID and fetches `/<participantId>/did.json`. A reserved or missing
+participant path is not resolved through the root document. The DID document's `id` becomes the token audience.
+
 ## Selecting and serving a participant document
 
 `DidDocumentService` takes a `ParticipantContext` explicitly. It builds the document ID, published verification
@@ -31,8 +40,9 @@ the HTTP boundary and passes it to the service.
 
 - With the `fixed` resolver, the single configured participant is served only at the URL implied by its configured
   DID: `/.well-known/did.json` for a DID without a path, or the complete `/<path>/did.json` route for a DID with a
-  path. A path-scoped `/<path>/.well-known/did.json` compatibility route is also registered when automatic path
-  registration is enabled. The last-segment legacy alias is controlled by `dcp.enable-legacy-endpoints`.
+  path. When `dcp.enable-legacy-endpoints=true`, `/.well-known/did.json` is also retained as a compatibility alias
+  for a path DID. A path-scoped `/<path>/.well-known/did.json` compatibility route is registered when automatic path
+  registration is enabled; the last-segment alias is controlled by the same legacy setting.
 - With the `path` resolver, the connector serves each tenant at `/<participantId>/did.json`. The participant ID
   is resolved to an enabled context for each request. An unknown or disabled participant returns 404. The
   unscoped `/.well-known/did.json` route also returns 404; it never falls back to a tenant. The path route is
@@ -45,9 +55,10 @@ multiple tenant IDs.
 ## Spring endpoint registration
 
 In fixed mode, `GenericDidDocumentController` registers the exact DID-derived path from the configured DID with
-Spring MVC's `RequestMappingHandlerMapping` during bean initialization. The root well-known mapping is used only
-when the configured DID has no path. Automatic path registration also keeps the former path-scoped well-known URL
-as a compatibility route; `dcp.enable-legacy-endpoints` controls the separate last-segment alias.
+Spring MVC's `RequestMappingHandlerMapping` during bean initialization. The static root mapping serves a host-only
+DID canonically and can serve a path DID as a compatibility alias when `dcp.enable-legacy-endpoints=true`.
+Automatic path registration also keeps the former path-scoped well-known URL as a compatibility route; the legacy
+setting controls the root and last-segment aliases.
 
 In path mode, the application registers one participant-path handler, not one Spring mapping per tenant. The
 handler resolves the participant context from the request on every call, so adding, disabling, or removing a

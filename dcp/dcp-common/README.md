@@ -48,6 +48,8 @@ The path resolver never resolves the IDs in `dcp.participant.reserved-ids` (`int
 
 Until #427 adds per-participant keys, path-mode DID documents temporarily publish the configured public key when a participant references the same keystore and alias. The default provider does not allow tenant signing or rotation with that key; see [D-TEC-016](../doc/decisions/D-TEC-016-temporary-did-document-key-publication.md).
 
+In fixed mode, `/.well-known/did.json` remains a compatibility alias for a DID with a path when `dcp.enable-legacy-endpoints=true`. Path mode always returns 404 for the unscoped root; see [D-TEC-017](../doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md).
+
 ### Self-Issued ID Token validation
 
 `SelfIssuedIdTokenService.validateToken(token, participant)` applies the checks of DCP v1.0.1 §4.3.3 *Validating Self-Issued ID Tokens*. A token is accepted only if all of them pass:

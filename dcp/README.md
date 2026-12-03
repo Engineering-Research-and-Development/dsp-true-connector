@@ -11,6 +11,7 @@ This module implements the Eclipse Decentralized Claims Protocol (DCP) for manag
 - **[DID document resolution and serving](doc/did-document-resolution.md)** - `did:web` URL mapping, participant-context selection and Spring endpoint registration
 - **[Credential delivery authorization decision](doc/decisions/D-TEC-015-credential-delivery-token-forwarding.md)** - DCP v1.0.1 token flow, implementation choices, and sequence diagram
 - **[Temporary DID document key publication decision](doc/decisions/D-TEC-016-temporary-did-document-key-publication.md)** - path-mode key publication boundary until per-participant keys land
+- **[Fixed-mode root DID compatibility decision](doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md)** - root alias for fixed path DIDs; path-mode root remains 404
 
 ## Modules
 

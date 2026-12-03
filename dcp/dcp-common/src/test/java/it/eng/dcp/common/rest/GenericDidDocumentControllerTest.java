@@ -131,9 +131,23 @@ class GenericDidDocumentControllerTest {
     }
 
     @Test
-    @DisplayName("does not serve a fixed path DID from the root well-known route")
-    void rootWellKnownDocumentIsNotServedForPathDid() {
+    @DisplayName("serves a fixed path DID from the root well-known compatibility route")
+    void rootWellKnownDocumentIsServedAsFixedModeCompatibilityRoute() {
         dcpProperties.setConnectorDid("did:web:example.com:tenant-a");
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(FIXED_PATH_PARTICIPANT));
+        when(didDocumentService.provideDidDocument(FIXED_PATH_PARTICIPANT)).thenReturn(DID_DOCUMENT);
+
+        ResponseEntity<DidDocument> response = controller.getDidDocument();
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertSame(DID_DOCUMENT, response.getBody());
+    }
+
+    @Test
+    @DisplayName("does not expose the fixed path root compatibility route when legacy endpoints are disabled")
+    void rootWellKnownDocumentIsDisabledWithLegacyEndpoints() {
+        dcpProperties.setConnectorDid("did:web:example.com:tenant-a");
+        dcpProperties.setEnableLegacyEndpoints(false);
 
         assertThrows(ParticipantNotFoundException.class, controller::getDidDocument);
 

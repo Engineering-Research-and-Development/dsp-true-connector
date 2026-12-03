@@ -34,10 +34,12 @@ public class IssuerDidDocumentControllerIT extends BaseIssuerIntegrationTest {
     }
 
     @Test
-    void getDidDocument_wellKnownEndpoint_returnsNotFoundForPathDid() throws Exception {
+    void getDidDocument_wellKnownEndpoint_returnsFixedModeCompatibilityDocument() throws Exception {
         mockMvc.perform(get("/.well-known/did.json")
                         .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.id", not(emptyOrNullString())));
     }
 
     @Test
