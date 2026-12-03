@@ -304,9 +304,8 @@ public class HttpDidResolverService implements DidResolverService {
      * @return the DID document URL
      */
     private String didDocumentUrl(String did) {
-        String url = DidUrlConverter.convertDidToUrl(did,
-                DcpTransportSecurity.scheme(allowInsecureHttp, sslEnabled).equals("https"));
-        return DidUrlConverter.extractBaseUrl(url) + "/.well-known/did.json";
+        boolean useHttps = DcpTransportSecurity.scheme(allowInsecureHttp, sslEnabled).equals("https");
+        return DidUrlConverter.convertDidToDidDocumentUrl(did, useHttps);
     }
 
     /**

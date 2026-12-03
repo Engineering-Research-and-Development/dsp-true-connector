@@ -13,11 +13,11 @@ import java.util.List;
  * Utility class for resolving DID path segments to controller endpoints.
  * Implements W3C DID:web specification for path-based resolution.
  *
- * <p>According to W3C DID:web specification:
+ * <p>According to the W3C DID:web method:
  * <ul>
  *   <li>{@code did:web:localhost%3A8080} maps to {@code https://localhost:8080/.well-known/did.json}</li>
- *   <li>{@code did:web:localhost%3A8080:issuer} maps to {@code https://localhost:8080/issuer/.well-known/did.json}</li>
- *   <li>{@code did:web:localhost%3A8080:api:v1:issuer} maps to {@code https://localhost:8080/api/v1/issuer/.well-known/did.json}</li>
+ *   <li>{@code did:web:localhost%3A8080:issuer} maps to {@code https://localhost:8080/issuer/did.json}</li>
+ *   <li>{@code did:web:localhost%3A8080:api:v1:issuer} maps to {@code https://localhost:8080/api/v1/issuer/did.json}</li>
  * </ul>
  */
 @Slf4j
@@ -78,7 +78,7 @@ public final class DidPathResolver {
     }
 
     /**
-     * Builds W3C-compliant endpoint path from path segments.
+     * Builds the path-scoped well-known compatibility endpoint.
      *
      * <p>Examples:
      * <ul>
@@ -88,7 +88,7 @@ public final class DidPathResolver {
      * </ul>
      *
      * @param pathSegments list of path segments
-     * @return W3C-compliant endpoint path
+     * @return the path-scoped well-known compatibility endpoint
      */
     public static String buildWellKnownEndpointPath(List<String> pathSegments) {
         if (pathSegments == null || pathSegments.isEmpty()) {
@@ -98,6 +98,20 @@ public final class DidPathResolver {
         // Join segments with "/"
         String pathPrefix = "/" + String.join("/", pathSegments);
         return pathPrefix + DCPConstants.WELL_KNOWN_DID_PATH;
+    }
+
+    /**
+     * Builds the canonical DID document endpoint path from DID path segments.
+     *
+     * @param pathSegments the path segments from the DID
+     * @return the canonical DID document path, or the well-known path when there are no segments
+     */
+    public static String buildDidDocumentEndpointPath(List<String> pathSegments) {
+        if (pathSegments == null || pathSegments.isEmpty()) {
+            return DCPConstants.WELL_KNOWN_DID_PATH;
+        }
+
+        return "/" + String.join("/", pathSegments) + DCPConstants.LEGACY_DID_FILENAME;
     }
 
     /**
@@ -124,13 +138,12 @@ public final class DidPathResolver {
     }
 
     /**
-     * Gets all endpoint paths for a DID (W3C standard, legacy, and fallback).
+     * Returns the canonical and optional legacy endpoint paths for a DID.
      *
-     * <p>Example for "did:web:localhost:8080:issuer":
+     * <p>Example for "did:web:localhost:8080:api:v1:issuer":
      * <ul>
-     *   <li>/issuer/.well-known/did.json (W3C with path)</li>
+     *   <li>/api/v1/issuer/did.json (canonical)</li>
      *   <li>/issuer/did.json (legacy convenience)</li>
-     *   <li>/.well-known/did.json (fallback)</li>
      * </ul>
      *
      * @param did the DID string
@@ -140,19 +153,16 @@ public final class DidPathResolver {
         List<String> endpoints = new ArrayList<>();
         List<String> pathSegments = extractPathSegments(did);
 
-        if (!pathSegments.isEmpty()) {
-            // W3C standard with path
-            endpoints.add(buildWellKnownEndpointPath(pathSegments));
+        String canonicalPath = buildDidDocumentEndpointPath(pathSegments);
+        endpoints.add(canonicalPath);
 
+        if (!pathSegments.isEmpty()) {
             // Legacy convenience endpoint
             String legacyPath = buildLegacyEndpointPath(pathSegments);
-            if (legacyPath != null) {
+            if (legacyPath != null && !legacyPath.equals(canonicalPath)) {
                 endpoints.add(legacyPath);
             }
         }
-
-        // Always include standard well-known as fallback
-        endpoints.add(DCPConstants.WELL_KNOWN_DID_PATH);
 
         return endpoints;
     }

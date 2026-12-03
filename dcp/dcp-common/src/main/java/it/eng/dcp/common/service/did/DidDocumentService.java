@@ -1,5 +1,6 @@
 package it.eng.dcp.common.service.did;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import it.eng.dcp.common.model.DidDocument;
 import it.eng.dcp.common.model.ServiceEntry;
 import it.eng.dcp.common.model.VerificationMethod;
@@ -8,7 +9,9 @@ import it.eng.dcp.common.participant.ParticipantKeyProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Service for providing DID documents for both holder and issuer.
@@ -47,7 +50,7 @@ public class DidDocumentService {
                         .id(participant.did() + "#" + key.kid())
                         .type("JsonWebKey2020")
                         .controller(participant.did())
-                        .publicKeyJwk(key.jwk())
+                        .publicKeyJwk(participantJwk(participant, key))
                         .build())
                 .toList();
 
@@ -87,10 +90,17 @@ public class DidDocumentService {
     public String getDidDocument(ParticipantContext participant) {
         DidDocument didDocument = provideDidDocument(participant);
         try {
-            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            ObjectMapper mapper = new ObjectMapper();
             return mapper.writeValueAsString(didDocument);
         } catch (Exception e) {
             throw new RuntimeException("Failed to serialize DID document", e);
         }
+    }
+
+    private static Map<String, Object> participantJwk(
+            ParticipantContext participant, ParticipantKeyProvider.PublishedKey key) {
+        Map<String, Object> jwk = new HashMap<>(key.jwk());
+        jwk.put("kid", participant.did() + "#" + key.kid());
+        return Map.copyOf(jwk);
     }
 }

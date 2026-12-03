@@ -93,6 +93,19 @@ class DidPathResolverTest {
     }
 
     @Test
+    void testBuildDidDocumentEndpointPath_EmptySegments() {
+        assertEquals("/.well-known/did.json", DidPathResolver.buildDidDocumentEndpointPath(Collections.emptyList()));
+        assertEquals("/.well-known/did.json", DidPathResolver.buildDidDocumentEndpointPath(null));
+    }
+
+    @Test
+    void testBuildDidDocumentEndpointPath_WithPathSegments() {
+        assertEquals("/issuer/did.json", DidPathResolver.buildDidDocumentEndpointPath(List.of("issuer")));
+        assertEquals("/api/v1/issuer/did.json",
+                DidPathResolver.buildDidDocumentEndpointPath(List.of("api", "v1", "issuer")));
+    }
+
+    @Test
     void testBuildLegacyEndpointPath_EmptySegments() {
         // No path segments -> no legacy endpoint
         String result = DidPathResolver.buildLegacyEndpointPath(Collections.emptyList());
@@ -132,11 +145,7 @@ class DidPathResolverTest {
         // DID with single path segment
         List<String> result = DidPathResolver.getAllEndpointPaths("did:web:localhost%3A8084:issuer");
 
-        // Should return W3C with path, legacy, and fallback well-known
-        assertEquals(3, result.size());
-        assertEquals("/issuer/.well-known/did.json", result.get(0)); // W3C with path
-        assertEquals("/issuer/did.json", result.get(1));              // Legacy
-        assertEquals("/.well-known/did.json", result.get(2));         // Fallback
+        assertEquals(List.of("/issuer/did.json"), result);
     }
 
     @Test
@@ -144,11 +153,7 @@ class DidPathResolverTest {
         // DID with multiple path segments
         List<String> result = DidPathResolver.getAllEndpointPaths("did:web:localhost%3A8080:api:v1:issuer");
 
-        // Should return W3C with path, legacy (last segment), and fallback well-known
-        assertEquals(3, result.size());
-        assertEquals("/api/v1/issuer/.well-known/did.json", result.get(0)); // W3C with deep path
-        assertEquals("/issuer/did.json", result.get(1));                     // Legacy (last segment)
-        assertEquals("/.well-known/did.json", result.get(2));                // Fallback
+        assertEquals(List.of("/api/v1/issuer/did.json", "/issuer/did.json"), result);
     }
 
     @Test
@@ -183,7 +188,7 @@ class DidPathResolverTest {
         List<String> pathSegments = DidPathResolver.extractPathSegments(did);
 
         assertTrue(pathSegments.isEmpty());
-        assertEquals("/.well-known/did.json", DidPathResolver.buildWellKnownEndpointPath(pathSegments));
+        assertEquals("/.well-known/did.json", DidPathResolver.buildDidDocumentEndpointPath(pathSegments));
         assertNull(DidPathResolver.buildLegacyEndpointPath(pathSegments));
         assertEquals("connector", DidPathResolver.extractRoleName(pathSegments));
     }
@@ -195,7 +200,7 @@ class DidPathResolverTest {
         List<String> pathSegments = DidPathResolver.extractPathSegments(did);
 
         assertEquals(List.of("issuer"), pathSegments);
-        assertEquals("/issuer/.well-known/did.json", DidPathResolver.buildWellKnownEndpointPath(pathSegments));
+        assertEquals("/issuer/did.json", DidPathResolver.buildDidDocumentEndpointPath(pathSegments));
         assertEquals("/issuer/did.json", DidPathResolver.buildLegacyEndpointPath(pathSegments));
         assertEquals("issuer", DidPathResolver.extractRoleName(pathSegments));
     }
@@ -207,8 +212,8 @@ class DidPathResolverTest {
         List<String> pathSegments = DidPathResolver.extractPathSegments(did);
 
         assertEquals(List.of("api", "v1", "credentials", "issuer"), pathSegments);
-        assertEquals("/api/v1/credentials/issuer/.well-known/did.json",
-                     DidPathResolver.buildWellKnownEndpointPath(pathSegments));
+        assertEquals("/api/v1/credentials/issuer/did.json",
+                     DidPathResolver.buildDidDocumentEndpointPath(pathSegments));
         assertEquals("/issuer/did.json", DidPathResolver.buildLegacyEndpointPath(pathSegments));
         assertEquals("issuer", DidPathResolver.extractRoleName(pathSegments));
     }

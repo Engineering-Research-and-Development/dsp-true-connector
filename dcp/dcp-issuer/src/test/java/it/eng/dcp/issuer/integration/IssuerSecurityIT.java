@@ -30,7 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Integration tests of the Issuer filter chains ({@code IssuerSecurityConfig}) with administration users configured.
  *
  * <p>The administration API ({@code /api/issuer/**}) needs HTTP Basic and {@code DCP_ISSUER_ADMIN};
- * the DCP protocol endpoints, DID documents and health stay reachable without Basic credentials.
+ * the DCP protocol endpoints, DID documents at their configured DID paths, and health stay reachable without
+ * Basic credentials.
  */
 public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
 
@@ -145,11 +146,18 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
     }
 
     @ParameterizedTest(name = "GET {0} anonymously")
-    @ValueSource(strings = {"/.well-known/did.json", "/issuer/did.json", "/issuer/.well-known/did.json", "/actuator/health"})
+    @ValueSource(strings = {"/issuer/did.json", "/issuer/.well-known/did.json", "/actuator/health"})
     @DisplayName("DID documents and health are public")
     void publicEndpoints_anonymous_return200(String path) throws Exception {
         mockMvc.perform(get(path).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("A path DID is not served from the root well-known route")
+    void rootDidDocument_pathDid_returnsNotFound() throws Exception {
+        mockMvc.perform(get("/.well-known/did.json").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound());
     }
 
     @Test

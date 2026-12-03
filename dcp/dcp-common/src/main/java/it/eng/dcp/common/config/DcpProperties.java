@@ -35,16 +35,16 @@ public class DcpProperties {
     private String connectorDidVerifier;
 
     /**
-     * Enable automatic path-based endpoint registration.
-     * If true, controller will register endpoints based on DID path segments.
-     * If false, only /.well-known/did.json will be registered.
+     * Enable automatic path-based DID document endpoint registration.
+     * In fixed mode, this registers routes derived from the configured DID path. In path mode, it registers the
+     * generic participant route {@code /{participantId}/did.json}. If false, no path-based DID routes are registered.
      * Default: true
      */
     private boolean autoRegisterPathEndpoints = true;
 
     /**
-     * Enable legacy convenience endpoints (e.g., /issuer/did.json).
-     * If false, only W3C-compliant endpoints will be registered.
+     * Enable legacy convenience endpoints (for example the last-segment alias of a fixed deep-path DID).
+     * This setting applies only to fixed-mode endpoint registration.
      * Default: true (for backward compatibility)
      */
     private boolean enableLegacyEndpoints = true;

@@ -21,7 +21,7 @@ public class DCPConstants {
     /** The W3C standard well-known DID document path. */
     public static final String WELL_KNOWN_DID_PATH = "/.well-known/did.json";
 
-    /** The legacy DID document filename. */
+    /** DID document filename used by path and legacy mappings. */
     public static final String LEGACY_DID_FILENAME = "/did.json";
 
     public static final String ISSUER_METADATA_PATH = "/metadata";

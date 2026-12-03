@@ -14,7 +14,9 @@ import java.util.List;
 
 /**
  * Default key provider for the single configured participant: wraps {@link KeyService} and
- * {@link KeyMetadataService}, which keep the key pairs in the configured PKCS12 keystore.
+ * {@link KeyMetadataService}, which keep the key pairs in the configured PKCS12 keystore. In path mode it
+ * temporarily publishes that configured public key for matching participant key references, but does not sign
+ * or rotate keys for those participants.
  */
 @Slf4j
 public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
@@ -38,6 +40,11 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
         this.keyMetadataService = keyMetadataService;
         this.didDocumentConfig = didDocumentConfig;
         this.properties = properties;
+        if (properties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH) {
+            log.warn("Path participant resolution is active without a per-participant key provider. "
+                    + "Tenant DID documents temporarily publish the configured shared public key; "
+                    + "tenant signing and rotation remain unavailable until #427.");
+        }
     }
 
     @Override
@@ -48,7 +55,7 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
 
     @Override
     public List<PublishedKey> publishedKeys(ParticipantContext participant) {
-        requireServed(participant);
+        requirePublicKeyPublication(participant);
         List<PublishedKey> keys = new ArrayList<>();
         KeyPair active = keyService.loadKeyPairWithActiveAlias(didDocumentConfig);
         keys.add(toPublishedKey(active, true));
@@ -79,11 +86,23 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
     }
 
     private void requireServed(ParticipantContext participant) {
-        if (participant == null || !participant.did().equals(didDocumentConfig.getDid())) {
+        if (participant == null || !participant.isEnabled()
+                || !participant.did().equals(didDocumentConfig.getDid())) {
             throw new IllegalArgumentException("Participant is not served by the default key provider");
         }
-        if (!participant.isEnabled()) {
-            throw new IllegalArgumentException("Participant is disabled");
+    }
+
+    private void requirePublicKeyPublication(ParticipantContext participant) {
+        if (participant == null || !participant.isEnabled()) {
+            throw new IllegalArgumentException("Participant is not served by the default key provider");
+        }
+        boolean isConfiguredParticipant = participant.did().equals(didDocumentConfig.getDid());
+        SigningKeyReference configuredKey = new SigningKeyReference(
+                didDocumentConfig.getKeystorePath(), didDocumentConfig.getKeystoreAlias());
+        boolean sharesConfiguredKey = properties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH
+                && configuredKey.equals(participant.signingKey());
+        if (!isConfiguredParticipant && !sharesConfiguredKey) {
+            throw new IllegalArgumentException("Participant is not served by the default key provider");
         }
     }
 }

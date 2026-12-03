@@ -42,7 +42,11 @@ public class PathParticipantContextResolver implements ParticipantContextResolve
             path = path.substring(contextPath.length());
         }
         List<String> segments = List.of(path.split("/")).stream().filter(s -> !s.isEmpty()).toList();
-        if (segments.size() < 2 || !basePaths.contains(normalize(segments.get(1)))) {
+        if (segments.size() < 2) {
+            return Optional.empty();
+        }
+        boolean didDocumentPath = segments.size() == 2 && "did.json".equals(normalize(segments.get(1)));
+        if (!didDocumentPath && !basePaths.contains(normalize(segments.get(1)))) {
             return Optional.empty();
         }
         String candidate = segments.get(0);

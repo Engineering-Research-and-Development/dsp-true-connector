@@ -5,8 +5,10 @@ import it.eng.dcp.common.model.DidDocument;
 import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.participant.ParticipantContextProvider;
 import it.eng.dcp.common.participant.ParticipantNotFoundException;
+import it.eng.dcp.common.participant.RequestParticipantContext;
 import it.eng.dcp.common.service.did.DidDocumentService;
 import it.eng.dcp.common.util.DidPathResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -26,31 +29,21 @@ import java.util.List;
 /**
  * Unified DID Document controller supporting multiple endpoint patterns.
  *
- * <p>Supports three endpoint patterns simultaneously:
- * <ol>
- *   <li><strong>W3C Standard (no path):</strong> {@code /.well-known/did.json}</li>
- *   <li><strong>W3C Standard (with path):</strong> {@code /{pathSegments}/.well-known/did.json}</li>
- *   <li><strong>Legacy convenience:</strong> {@code /{role}/did.json}</li>
- * </ol>
+ * <p>Supports the W3C DID:web locations: {@code /.well-known/did.json} for a DID without a path and
+ * {@code /{pathSegments}/did.json} for a DID with a path. Path mode registers one participant route and resolves
+ * its context for each request.
  *
- * <p>Endpoints are automatically registered based on DID configuration.
- * All endpoints serve the same DID document content.
+ * <p>Fixed-mode endpoints are registered from the configured DID. Path mode registers one generic route and
+ * selects the document from the request's participant context.
  *
  * <p><strong>Examples:</strong>
  * <ul>
  *   <li>DID: {@code did:web:localhost:8080} → {@code /.well-known/did.json}</li>
- *   <li>DID: {@code did:web:localhost:8084:issuer} →
- *     <ul>
- *       <li>{@code /issuer/.well-known/did.json} (W3C with path)</li>
- *       <li>{@code /issuer/did.json} (legacy)</li>
- *       <li>{@code /.well-known/did.json} (fallback)</li>
- *     </ul>
- *   </li>
+ *   <li>DID: {@code did:web:localhost:8084:issuer} → {@code /issuer/did.json}</li>
  *   <li>DID: {@code did:web:localhost:8080:api:v1:issuer} →
  *     <ul>
- *       <li>{@code /api/v1/issuer/.well-known/did.json} (W3C with deep path)</li>
- *       <li>{@code /issuer/did.json} (legacy, uses last segment)</li>
- *       <li>{@code /.well-known/did.json} (fallback)</li>
+ *       <li>{@code /api/v1/issuer/did.json} (canonical)</li>
+ *       <li>{@code /issuer/did.json} (optional legacy alias)</li>
  *     </ul>
  *   </li>
  * </ul>
@@ -59,7 +52,7 @@ import java.util.List;
  * <pre>
  * dcp.connector-did=did:web:localhost:8084:issuer
  * dcp.auto-register-path-endpoints=true   # Enable automatic path endpoint registration
- * dcp.enable-legacy-endpoints=true         # Enable legacy /role/did.json endpoints
+ * dcp.enable-legacy-endpoints=true         # Enable last-segment aliases for deep paths
  * </pre>
  *
  * <p>In single-module deployments (holder-only, issuer-only, verifier-only), the
@@ -74,10 +67,13 @@ import java.util.List;
 @Slf4j
 public class GenericDidDocumentController implements InitializingBean {
 
+    private static final String PARTICIPANT_DID_DOCUMENT_PATH = "/{participantId}/did.json";
+
     private final DidDocumentService didDocumentService;
     private final DcpProperties dcpProperties;
     private final RequestMappingHandlerMapping handlerMapping;
     private final ParticipantContextProvider participantContextProvider;
+    private final RequestParticipantContext requestParticipantContext;
 
     /**
      * Constructor.
@@ -86,17 +82,20 @@ public class GenericDidDocumentController implements InitializingBean {
      * @param dcpProperties DCP configuration properties
      * @param handlerMapping Spring handler mapping for dynamic endpoint registration
      * @param participantContextProvider provider of the participant whose DID document is served
+     * @param requestParticipantContext resolves an enabled participant from a request
      */
     @Autowired
     public GenericDidDocumentController(
             DidDocumentService didDocumentService,
             DcpProperties dcpProperties,
             @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping handlerMapping,
-            ParticipantContextProvider participantContextProvider) {
+            ParticipantContextProvider participantContextProvider,
+            RequestParticipantContext requestParticipantContext) {
         this.didDocumentService = didDocumentService;
         this.dcpProperties = dcpProperties;
         this.handlerMapping = handlerMapping;
         this.participantContextProvider = participantContextProvider;
+        this.requestParticipantContext = requestParticipantContext;
 
         log.info("GenericDidDocumentController initialized");
         log.info("DID: {}", dcpProperties.getConnectorDid());
@@ -105,29 +104,26 @@ public class GenericDidDocumentController implements InitializingBean {
     }
 
     /**
-     * Serves DID document at W3C standard well-known location (no path).
-     * This endpoint is always available regardless of DID path segments.
+     * Serves a host-only DID document at the W3C well-known location.
      *
      * <p><strong>Endpoint:</strong> {@code GET /.well-known/did.json}
      *
      * @return DID document in JSON format
+     * @throws ParticipantNotFoundException if the deployment uses path resolution or the configured DID has a path
      */
     @GetMapping(value = "/.well-known/did.json")
     public ResponseEntity<DidDocument> getDidDocument() {
         log.debug("Serving DID document from well-known endpoint (no path)");
-        DidDocument didDocument = didDocumentService.provideDidDocument(servedParticipant());
+        DidDocument didDocument = didDocumentService.provideDidDocument(servedRootParticipant());
         return ResponseEntity.ok(didDocument);
     }
 
     /**
-     * Dynamic endpoint registration based on DID path segments.
+     * Registers DID document endpoints based on the configured participant resolver and DID path.
      * Called during bean initialization (after all properties are set).
      *
-     * <p>Registers additional endpoints if DID contains path segments:
-     * <ul>
-     *   <li>W3C-compliant path endpoint: {@code /{pathSegments}/.well-known/did.json}</li>
-     *   <li>Legacy convenience endpoint: {@code /{role}/did.json} (if enabled)</li>
-     * </ul>
+     * <p>Path mode registers one {@code /{participantId}/did.json} handler. Fixed mode registers the exact
+     * configured DID path and any enabled compatibility routes.
      *
      * @throws Exception if endpoint registration fails
      */
@@ -137,6 +133,15 @@ public class GenericDidDocumentController implements InitializingBean {
         if (handlerMapping.getPatternParser() == null) {
             log.warn("HandlerMapping PatternParser is null, setting PathPatternParser explicitly");
             handlerMapping.setPatternParser(new PathPatternParser());
+        }
+
+        if (dcpProperties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH) {
+            if (dcpProperties.isAutoRegisterPathEndpoints()) {
+                registerParticipantDidDocumentEndpoint();
+            } else {
+                log.info("Automatic DID path endpoint registration is disabled.");
+            }
+            return;
         }
 
         String connectorDid = dcpProperties.getConnectorDid();
@@ -161,7 +166,10 @@ public class GenericDidDocumentController implements InitializingBean {
             return;
         }
 
-        // Register W3C-compliant path endpoint
+        // Register the exact DID-derived path.
+        registerDidDocumentPathEndpoint(pathSegments);
+
+        // Keep the prior path-scoped well-known route available for compatibility.
         registerPathSpecificWellKnownEndpoint(pathSegments);
 
         // Register legacy convenience endpoint (if enabled)
@@ -173,18 +181,18 @@ public class GenericDidDocumentController implements InitializingBean {
     }
 
     /**
-     * Registers W3C-compliant path-specific well-known endpoint.
+     * Registers the canonical path-specific DID document endpoint.
      *
      * <p>Examples:
      * <ul>
-     *   <li>Path ["issuer"] → {@code /issuer/.well-known/did.json}</li>
-     *   <li>Path ["api", "v1", "issuer"] → {@code /api/v1/issuer/.well-known/did.json}</li>
+     *   <li>Path ["issuer"] → {@code /issuer/did.json}</li>
+     *   <li>Path ["api", "v1", "issuer"] → {@code /api/v1/issuer/did.json}</li>
      * </ul>
      *
      * @param pathSegments list of path segments from DID
      */
-    private void registerPathSpecificWellKnownEndpoint(List<String> pathSegments) {
-        String endpointPath = DidPathResolver.buildWellKnownEndpointPath(pathSegments);
+    private void registerDidDocumentPathEndpoint(List<String> pathSegments) {
+        String endpointPath = DidPathResolver.buildDidDocumentEndpointPath(pathSegments);
 
         try {
             // Get the handler method for serving DID documents
@@ -197,7 +205,7 @@ public class GenericDidDocumentController implements InitializingBean {
             // This ensures we use PathPatternParser instead of AntPathMatcher
             RequestMappingInfo mappingInfo = RequestMappingInfo
                     .paths(endpointPath)
-                    .methods(org.springframework.web.bind.annotation.RequestMethod.GET)
+                    .methods(RequestMethod.GET)
                     .produces(MediaType.APPLICATION_JSON_VALUE)
                     .options(config)
                     .build();
@@ -205,9 +213,51 @@ public class GenericDidDocumentController implements InitializingBean {
             // Register the mapping
             handlerMapping.registerMapping(mappingInfo, this, handlerMethod);
 
-            log.info("✓ Registered W3C-compliant endpoint: GET {}", endpointPath);
+            log.info("Registered DID document endpoint: GET {}", endpointPath);
         } catch (NoSuchMethodException e) {
-            log.error("Failed to register path-specific well-known endpoint: {}", e.getMessage(), e);
+            log.error("Failed to register DID document endpoint: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Registers the prior path-scoped well-known route for compatibility.
+     *
+     * @param pathSegments list of path segments from the configured DID
+     */
+    private void registerPathSpecificWellKnownEndpoint(List<String> pathSegments) {
+        String endpointPath = DidPathResolver.buildWellKnownEndpointPath(pathSegments);
+
+        try {
+            Method handlerMethod = this.getClass().getMethod("serveDidDocument");
+            RequestMappingInfo mappingInfo = RequestMappingInfo
+                    .paths(endpointPath)
+                    .methods(RequestMethod.GET)
+                    .produces(MediaType.APPLICATION_JSON_VALUE)
+                    .options(handlerMapping.getBuilderConfiguration())
+                    .build();
+            handlerMapping.registerMapping(mappingInfo, this, handlerMethod);
+            log.info("Registered compatibility DID endpoint: GET {}", endpointPath);
+        } catch (NoSuchMethodException e) {
+            log.error("Failed to register compatibility DID endpoint: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Registers one generic DID route for all path-resolved participants.
+     */
+    private void registerParticipantDidDocumentEndpoint() {
+        try {
+            Method handlerMethod = this.getClass().getMethod("serveParticipantDidDocument", HttpServletRequest.class);
+            RequestMappingInfo mappingInfo = RequestMappingInfo
+                    .paths(PARTICIPANT_DID_DOCUMENT_PATH)
+                    .methods(RequestMethod.GET)
+                    .produces(MediaType.APPLICATION_JSON_VALUE)
+                    .options(handlerMapping.getBuilderConfiguration())
+                    .build();
+            handlerMapping.registerMapping(mappingInfo, this, handlerMethod);
+            log.info("Registered participant DID endpoint: GET {}", PARTICIPANT_DID_DOCUMENT_PATH);
+        } catch (NoSuchMethodException e) {
+            log.error("Failed to register participant DID endpoint: {}", e.getMessage(), e);
         }
     }
 
@@ -226,7 +276,7 @@ public class GenericDidDocumentController implements InitializingBean {
     private void registerLegacyConvenienceEndpoint(List<String> pathSegments) {
         String legacyPath = DidPathResolver.buildLegacyEndpointPath(pathSegments);
 
-        if (legacyPath == null) {
+        if (legacyPath == null || legacyPath.equals(DidPathResolver.buildDidDocumentEndpointPath(pathSegments))) {
             log.debug("No legacy path to register");
             return;
         }
@@ -242,7 +292,7 @@ public class GenericDidDocumentController implements InitializingBean {
             // This ensures we use PathPatternParser instead of AntPathMatcher
             RequestMappingInfo mappingInfo = RequestMappingInfo
                     .paths(legacyPath)
-                    .methods(org.springframework.web.bind.annotation.RequestMethod.GET)
+                    .methods(RequestMethod.GET)
                     .produces(MediaType.APPLICATION_JSON_VALUE)
                     .options(config)
                     .build();
@@ -257,12 +307,10 @@ public class GenericDidDocumentController implements InitializingBean {
     }
 
     /**
-     * Generic handler method for dynamically registered endpoints.
-     * This method is used by both W3C-compliant and legacy endpoints.
+     * Fixed-mode handler for dynamically registered canonical and compatibility endpoints.
      *
-     * <p><strong>Note:</strong> This method is called via reflection for dynamically
-     * registered endpoints. The static {@code /.well-known/did.json} endpoint uses
-     * {@link #getDidDocument()} directly.
+     * <p><strong>Note:</strong> This method is called via reflection for dynamically registered fixed-mode routes.
+     * The static {@code /.well-known/did.json} endpoint uses {@link #getDidDocument()} directly.
      *
      * @return DID document in JSON format
      */
@@ -273,16 +321,33 @@ public class GenericDidDocumentController implements InitializingBean {
     }
 
     /**
-     * Returns the participant these unscoped endpoints serve: the single configured participant. With the
-     * path resolver no participant is unscoped, so the endpoints return 404 and never fall back to any
-     * participant.
+     * Serves a path-routed participant's DID document.
      *
-     * @return the enabled single participant
-     * @throws ParticipantNotFoundException if the deployment is multi-participant or the participant is disabled
+     * @param request the inbound request containing the participant path
+     * @return the participant's DID document
      */
+    public ResponseEntity<DidDocument> serveParticipantDidDocument(HttpServletRequest request) {
+        ParticipantContext participant = requestParticipantContext.require(request);
+        return ResponseEntity.ok(didDocumentService.provideDidDocument(participant));
+    }
+
+    /**
+     * Returns the configured participant for fixed-mode path endpoints.
+     *
+     * @return the enabled configured participant
+     * @throws ParticipantNotFoundException if path mode is active or the participant is disabled
+     */
+    private ParticipantContext servedRootParticipant() {
+        if (dcpProperties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH
+                || !DidPathResolver.extractPathSegments(dcpProperties.getConnectorDid()).isEmpty()) {
+            throw new ParticipantNotFoundException("No unscoped DID document for this deployment");
+        }
+        return servedParticipant();
+    }
+
     private ParticipantContext servedParticipant() {
         if (dcpProperties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH) {
-            throw new ParticipantNotFoundException("No unscoped DID document in a multi-participant deployment");
+            throw new ParticipantNotFoundException("No unscoped DID document in a path-routed deployment");
         }
         return participantContextProvider.findEnabled(dcpProperties.getParticipant().getId())
                 .orElseThrow(() -> new ParticipantNotFoundException("Participant not found"));

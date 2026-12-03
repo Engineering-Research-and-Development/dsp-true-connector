@@ -328,7 +328,22 @@ class HttpDidResolverServiceTest {
 
         resolver.fetchDidDocumentCached("did:web:localhost%3A8080:connector");
 
-        verify(client).executeAndDeserialize(eq("https://localhost:8080/.well-known/did.json"),
+        verify(client).executeAndDeserialize(eq("https://localhost:8080/connector/did.json"),
+                eq("GET"), any(), any(), eq(DidDocument.class));
+    }
+
+    @Test
+    @DisplayName("DID document URLs retain every path component")
+    void didDocumentUrl_keepsEveryPathComponent() throws Exception {
+        SimpleOkHttpRestClient client = mock(SimpleOkHttpRestClient.class);
+        HttpDidResolverService resolver = new HttpDidResolverService(client);
+        resolver.setMaxRetries(0);
+        when(client.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class)))
+                .thenReturn(DidDocument.Builder.newInstance().id("did:web:example.com:org:tenant-a").build());
+
+        resolver.fetchDidDocumentCached("did:web:example.com:org:tenant-a");
+
+        verify(client).executeAndDeserialize(eq("https://example.com/org/tenant-a/did.json"),
                 eq("GET"), any(), any(), eq(DidDocument.class));
     }
 
@@ -343,7 +358,7 @@ class HttpDidResolverServiceTest {
 
         resolver.fetchDidDocumentCached("did:web:localhost%3A8080:connector");
 
-        verify(client).executeAndDeserialize(eq("http://localhost:8080/.well-known/did.json"),
+        verify(client).executeAndDeserialize(eq("http://localhost:8080/connector/did.json"),
                 eq("GET"), any(), any(), eq(DidDocument.class));
     }
 }
