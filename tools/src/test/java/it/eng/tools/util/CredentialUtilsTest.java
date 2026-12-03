@@ -163,6 +163,45 @@ class CredentialUtilsTest {
     }
 
     @Test
+    @DisplayName("path mode does not use a host DID when a participant DID cannot be resolved")
+    void pathModeDoesNotFallBackToHostDidForParticipantTarget() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        when(connectorCredentialProviderObjectProvider.getIfAvailable()).thenReturn(connectorCredentialProvider);
+        when(m2mTokenCache.getOrFetch(ArgumentMatchers.eq("connector-m2m"), ArgumentMatchers.any()))
+                .thenReturn("provider-token");
+        AtomicReference<String> requestedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requestedPath.set(exchange.getRequestURI().getPath());
+            if ("/engineering-b/did.json".equals(requestedPath.get())) {
+                exchange.sendResponseHeaders(404, -1);
+            } else {
+                byte[] body = """
+                        {"id":"did:web:127.0.0.1%%3A%d"}
+                        """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer provider-token", authorization);
+            assertEquals("/engineering-b/did.json", requestedPath.get());
+            verifyNoInteractions(selfIssuedIdTokenService);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     @DisplayName("path mode resolves a remote host-only DID from its root document")
     void pathModeResolvesRemoteHostOnlyDid() throws Exception {
         dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);

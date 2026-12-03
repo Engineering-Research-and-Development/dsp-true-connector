@@ -21,7 +21,6 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -157,8 +156,8 @@ public class CredentialUtils {
 	 * Retrieves connector credentials for protocol communication to a specific target.
 	 *
 	 * <p>When DCP is enabled ({@code dcp.vp.enabled=true}), a fixed resolver fetches the host's
-	 * {@code /.well-known/did.json} document. Path mode first tries the participant path in a target URL such as
-	 * {@code /engineering-b/transfers/request}, then the remote host's root document for host-only peers.
+	 * {@code /.well-known/did.json} document. Path mode fetches the participant document for a non-reserved first path
+	 * segment, or the host's root document when the target URL has no participant path.
 	 *
 	 * <p>For either mode:
 	 * <ol>
@@ -263,9 +262,9 @@ public class CredentialUtils {
 	/**
 	 * Resolves the DID from a target URL by fetching the DID document.
 	 *
-	 * <p>In path mode, tries {@code /<participantId>/did.json} for a non-reserved first path segment, followed by
-	 * the remote host's root document. The root lookup is for a remote host-only DID; local path-mode serving still
-	 * rejects unscoped requests.
+	 * <p>In path mode, fetches {@code /<participantId>/did.json} for a non-reserved first path segment. When the
+	 * target URL has no participant path, it fetches the remote host's root document; a failed participant lookup
+	 * does not fall back to that root document.
 	 *
 	 * <p>Process:
 	 * <ol>
@@ -282,24 +281,23 @@ public class CredentialUtils {
 	private String resolveDidFromUrl(String targetUrl) {
 		try {
 			String baseUrl = normalizeUrl(targetUrl);
-			for (String didDocumentUrl : didDocumentUrls(baseUrl, targetUrl)) {
-				CachedDidDocument cached = didDocumentCache.get(didDocumentUrl);
-				Instant now = Instant.now();
+			String didDocumentUrl = didDocumentUrl(baseUrl, targetUrl);
+			CachedDidDocument cached = didDocumentCache.get(didDocumentUrl);
+			Instant now = Instant.now();
 
-				if (cached != null && cached.expiresAt.isAfter(now)) {
-					log.debug("Using cached DID for URL {}: {}", didDocumentUrl, cached.did);
-					return cached.did;
-				}
+			if (cached != null && cached.expiresAt.isAfter(now)) {
+				log.debug("Using cached DID for URL {}: {}", didDocumentUrl, cached.did);
+				return cached.did;
+			}
 
-				log.debug("Fetching DID document from: {}", didDocumentUrl);
-				String did = fetchDidFromDocument(didDocumentUrl);
+			log.debug("Fetching DID document from: {}", didDocumentUrl);
+			String did = fetchDidFromDocument(didDocumentUrl);
 
-				if (did != null) {
-					Instant expiresAt = now.plusSeconds(cacheTtlSeconds);
-					didDocumentCache.put(didDocumentUrl, new CachedDidDocument(did, expiresAt));
-					log.info("Successfully resolved and cached DID from {}: {}", didDocumentUrl, did);
-					return did;
-				}
+			if (did != null) {
+				Instant expiresAt = now.plusSeconds(cacheTtlSeconds);
+				didDocumentCache.put(didDocumentUrl, new CachedDidDocument(did, expiresAt));
+				log.info("Successfully resolved and cached DID from {}: {}", didDocumentUrl, did);
+				return did;
 			}
 			log.warn("No DID document could be resolved for target URL {}", targetUrl);
 			return null;
@@ -310,22 +308,23 @@ public class CredentialUtils {
 	}
 
 	/**
-	 * Builds the remote DID document candidates from the target service URL.
+	 * Builds the remote DID document URL from the target service URL.
 	 *
 	 * @param baseUrl the normalized target origin
 	 * @param targetUrl the full target service URL
-	 * @return DID document candidates in lookup order
+	 * @return the DID document URL
 	 */
-	private List<String> didDocumentUrls(String baseUrl, String targetUrl) {
+	private String didDocumentUrl(String baseUrl, String targetUrl) {
+		String rootDidDocumentUrl = baseUrl + "/.well-known/did.json";
 		if (dcpProperties.getParticipant().getResolver() != DcpProperties.ParticipantResolver.PATH) {
-			return List.of(baseUrl + "/.well-known/did.json");
+			return rootDidDocumentUrl;
 		}
 
 		String participantId = firstPathSegment(targetUrl);
-		if (participantId != null && !isReservedParticipantId(participantId)) {
-			return List.of(baseUrl + "/" + participantId + "/did.json", baseUrl + "/.well-known/did.json");
+		if (participantId == null || isReservedParticipantId(participantId)) {
+			return rootDidDocumentUrl;
 		}
-		return List.of(baseUrl + "/.well-known/did.json");
+		return baseUrl + "/" + participantId + "/did.json";
 	}
 
 	/**
