@@ -944,7 +944,7 @@ addressed to the target's DID (resolved from `<target base URL>/.well-known/did.
 `application.auth.dcp.enabled` together.
 
 With `dcp.participant.resolver=path` the participant is the path segment before a DCP base path
-(`/<participantId>/dcp/...`); a DSP tenant path such as `/{tenantId}/catalog/request` then resolves to no
+(`/<participantContextId>/dcp/...`); a DSP tenant path such as `/{tenantId}/catalog/request` then resolves to no
 participant and gets 401 until a DSP-zone resolver is added with the multi-participant work (#439).
 
 ---

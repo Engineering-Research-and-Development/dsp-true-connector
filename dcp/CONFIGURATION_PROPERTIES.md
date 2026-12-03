@@ -374,7 +374,7 @@ With only the properties above a DCP node serves one participant, `default`, wit
 
 | Property | Required | Default | Description |
 |---|---|---|---|
-| `dcp.participant.resolver` | No | `fixed` | `fixed`: every request addresses the single participant. `path`: the participant is the path segment before the DCP base path (`/<participantId>/dcp/...`, `/<participantId>/issuer/...`); an unscoped request resolves to no participant. |
+| `dcp.participant.resolver` | No | `fixed` | `fixed`: every request addresses the single participant. `path`: the participant is the path segment before the DCP base path (`/<participantContextId>/dcp/...`, `/<participantContextId>/issuer/...`); an unscoped request resolves to no participant. |
 | `dcp.participant.id` | No | `default` | ID of the single participant built from the `dcp.*` properties. |
 | `dcp.participant.reserved-ids` | No | `internal`, `api`, `actuator`, `.well-known`, `connector`, `catalog`, `negotiations`, `transfers`, `consumer` | IDs the path resolver never resolves, because they collide with zone prefixes. The configured base paths are always reserved as well. |
 | `dcp.base-path.dcp` | No | `dcp` | Base path of the Holder / Credential Service endpoints. |

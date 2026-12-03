@@ -138,7 +138,8 @@ Today:
 
 ### Routing, DID documents and resolution
 
-- **Base paths.** DCP base paths (`dcp`, `issuer`) are configurable. With the path-based resolver the routes are `/<participantId>/<dcpBase>/...` and `/<participantId>/<issuerBase>/...`. With the fixed resolver, today's unprefixed routes stay.
+- **Base paths.** DCP base paths (`dcp`, `issuer`) are configurable. With the path-based resolver the routes are `/<participantContextId>/<dcpBase>/...` and `/<participantContextId>/<issuerBase>/...`. With the fixed resolver, today's unprefixed routes stay.
+- **Identifier terminology.** The path segment is the **participant context ID**, an opaque internal key that DCP never interprets. It is neither the participant's DID nor the host's DSP participant identifier. The DID is the participant's global identity (token `iss`/`sub`/`aud`); DCP v1.0.1 requires the Participant ID to be a DID. In the TRUE Connector the participant context ID is `Tenant.id`, the DID is `did:web:<host>:<tenantId>`, and in path mode `Tenant.participantId` (the DSP identifier) equals the DID (#479). A host that does not use tenants chooses its own mapping.
 - **DID document serving.** Each participant's document is served at the URL its DID implies under the `did:web` method: `/.well-known/did.json` for a DID without a path, `/<p1>/<p2>/did.json` for `did:web:<host>:<p1>:<p2>`. In single-participant mode this keeps the CI DIDs working (`did:web:connector-a%3A8080:connectora` → `/connectora/did.json`). In multi-participant mode every participant DID has a path, and the root `/.well-known/did.json` returns 404 and never falls back to any participant.
 - **Advertised endpoints.** DID documents advertise the participant's own prefixed `CredentialService` and `IssuerService` endpoints.
 - **Scheme.** Tenant DIDs and advertised endpoints are derived from the configured public host and use HTTPS. The dev-only `dcp.allow-insecure-http=true` property from #420 is the only way to advertise or accept `http`.
@@ -165,7 +166,7 @@ Today:
 - **Indexes.** Compound indexes lead with `participantContextId` and are created programmatically at startup, consistent with D-TEC-005.
 - **Migration.** A one-time startup migration sets `participantContextId` to `default` on existing records that lack it. A host adapter that maps a single existing deployment to a named tenant documents how to re-key records.
 - **Storage.** MongoDB stays the persistence technology (D-TEC-001). No storage abstraction is introduced in this spec.
-- **Status list identifiers.** Status list IDs and URLs stay globally unambiguous, because the URLs are public. In multi-participant mode the URL is `/<participantId>/<issuerBase>/status/{listId}`.
+- **Status list identifiers.** Status list IDs and URLs stay globally unambiguous, because the URLs are public. In multi-participant mode the URL is `/<participantContextId>/<issuerBase>/status/{listId}`.
 
 ### Connector adapter (in `connector`, wiring only)
 
