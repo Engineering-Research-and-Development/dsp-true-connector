@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.multitenant;
 
+import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import it.eng.catalog.model.DataService;

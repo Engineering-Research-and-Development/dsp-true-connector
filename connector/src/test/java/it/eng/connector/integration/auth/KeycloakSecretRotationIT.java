@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.auth;
 
+import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;

@@ -17,7 +17,7 @@ claims. See [Step 3](#step-3--jwtdecoderdecode-what-actually-happens).
 
 | Class | Module | Role |
 |---|---|---|
-| `ConnectorSecurityConfig` | `connector` | Builds the four `SecurityFilterChain` beans and the two Keycloak filter beans |
+| `ConnectorSecurityConfig` | `connector` | Builds six ordered `SecurityFilterChain` beans and the two Keycloak filter beans |
 | `KeycloakAuthenticationFilter` | `connector` | Reads the `Authorization` header, calls the decoder, populates the `SecurityContext` |
 | `TrustedIssuerRegistry` | `tools` | Picks the issuer, caches one `NimbusJwtDecoder` per issuer, composes the per-chain decoder |
 | `KeycloakDiscoveryClient` | `tools` | Fetches `<issuer>/.well-known/openid-configuration` |
@@ -44,9 +44,11 @@ Servlet container ─► DelegatingFilterProxy("springSecurityFilterChain") ─�
    │
    │  FilterChainProxy picks the FIRST SecurityFilterChain whose securityMatcher matches:
    │    @Order(0) /internal/**                       internal chain (no Keycloak filter)
-   │    @Order(1) /api/**, /actuator/**, /env        admin chain     ◄── keycloakAuthenticationFilter
-   │    @Order(2) /*/catalog/**, /*/negotiations/**… protocol chain  ◄── keycloakProtocolAuthenticationFilter
-   │    @Order(3) everything else                    default chain (permitAll)
+   │    @Order(1) explicit public allow-list          public chain
+   │    @Order(2) /api/**, /actuator/**, /env        admin chain     ◄── keycloakAuthenticationFilter
+   │    @Order(3) DSP protocol paths                 protocol chain  ◄── keycloakProtocolAuthenticationFilter
+   │    @Order(4) DCP protocol paths                 DCP chain → endpoint token validation
+   │    @Order(5) everything else                    default chain (denyAll)
    ▼
 SecurityContextHolderFilter        (empty context per request; nothing is loaded from a session)
 HeaderWriterFilter, CorsFilter, …
@@ -77,17 +79,17 @@ DispatcherServlet → controller
 `ConnectorSecurityConfig` creates **two beans of the same class**, differing only in the decoder:
 
 ```java
-// admin chain: tenant, connector-admin and platform issuers
+// admin chain: tenant and connector-admin issuers only
 JwtDecoder decoder = registry.issuerSelectingDecoder(
-        Set.of(IssuerType.TENANT, IssuerType.ADMIN, IssuerType.PLATFORM), validators::forIssuer);
+        Set.of(IssuerType.TENANT, IssuerType.ADMIN), validators::forIssuer);
 
 // protocol chain: platform issuer only
 JwtDecoder decoder = registry.issuerSelectingDecoder(Set.of(IssuerType.PLATFORM), validators::forIssuer);
 ```
 
 The filter has no idea which issuers are trusted. The trust scope of a chain is entirely in the decoder
-passed to it. That is why a tenant token sent to `/{tenantId}/catalog/request` gets 401: the protocol
-decoder rejects the issuer type before any key is fetched.
+passed to it. The admin decoder rejects a platform token with 401; the protocol decoder rejects a tenant
+token sent to `/{tenantId}/catalog/request` with 401, before any key is fetched.
 
 The chains inject them by name with `@Qualifier("keycloakAuthenticationFilter")` and
 `@Qualifier("keycloakProtocolAuthenticationFilter")` through an `ObjectProvider`, because in other modes
@@ -301,7 +303,7 @@ On a `JwtException` the filter:
 - a super-admin token (no `tenant_id`) → the tenant named by `X-Tenant-Id`. It must exist and be enabled,
   otherwise 400. Each use is audited as `TENANT_DELEGATION`. Without the header the tenant stays `null`;
 - anyone else sending `X-Tenant-Id` → 403;
-- a platform token → no tenant.
+- a platform token → rejected with 401 by the admin-chain issuer allow-list before tenant delegation.
 
 It clears `TenantContextHolder` in a `finally` block.
 
@@ -315,7 +317,8 @@ It clears `TenantContextHolder` in a `finally` block.
 | Situation after Step 4 | What Spring does | Status |
 |---|---|---|
 | No token, or the token was rejected (context empty, anonymous disabled) | `AuthorizationFilter` throws `AuthenticationCredentialsNotFoundException` → `ExceptionTranslationFilter` → `delegatedAuthenticationEntryPoint` → MVC `HandlerExceptionResolver` | **401** |
-| Valid token, wrong authority (a tenant `ROLE_ADMIN` on `/api/v1/tenants`, a platform token on `/api/**`) | `AccessDeniedException` → access denied handler | **403** |
+| Valid token, wrong authority (for example a tenant `ROLE_ADMIN` on `/api/v1/tenants`) | `AccessDeniedException` → access denied handler | **403** |
+| Platform token on `/api/**` | Platform issuer is not trusted by the admin chain | **401** |
 | Valid token, matching authority | request reaches the controller | 2xx |
 
 `DataspaceProtocolEndpointsAuthenticationEntryPoint` forwards authentication errors to Spring MVC's

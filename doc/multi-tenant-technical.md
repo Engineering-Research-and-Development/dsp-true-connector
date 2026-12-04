@@ -200,7 +200,7 @@ When a module calls an internal endpoint on behalf of the current request (e.g.,
 - `OkHttpRestClient.sendInternalRequest` and `sendInternalPostRequest` take the tenant from `TenantContextHolder.getTenantId()` on the originating request thread and put it in the `tenant_id` claim of a new internal-call token (`InternalCallTokenIssuer`). Without a tenant context the claim is absent.
 - `InternalTenantContextFilter` on the `/internal/**` chain sets `TenantContextHolder` from that verified claim. It never reads `X-Tenant-Id`, so a caller cannot choose a tenant with a header.
 - The behaviour is the same in `INTERNAL` and `KEYCLOAK` mode.
-- `X-Tenant-Id` is read on `/api/**` only, and honoured only for a super-admin principal without a tenant (403 for any other sender). `ApiTenantContextFilter` sets no tenant for a `ROLE_CONNECTOR` principal (a `platform` token in `KEYCLOAK` mode) and ignores the header for it.
+- `X-Tenant-Id` is read on `/api/**` only, and honoured only for a super-admin principal without a tenant (403 for any other authenticated UI sender). A Keycloak `platform` token is not trusted on the admin chain and gets 401 before tenant delegation; platform tokens are trusted only on DSP protocol routes.
 
 See [Internal Call Zone](security.md#internal-call-zone-internal) and [D-ARC-005](decisions/architecture/D-ARC-005-internal-call-zone-with-in-memory-key.md).
 

@@ -57,9 +57,9 @@ The accepted design is in the spec
 (#439). This ADR records its zone security part. The participant context part is D-ARC-007 (#423).
 
 ## Decision
-Endpoint security is organised into URL zones. Each zone is its own `SecurityFilterChain` with its own
-authentication manager, its own token type and its own decoder or verifier with its own audience check.
-A path no zone matches is denied.
+Endpoint security is organised into URL zones. Each zone has its own `SecurityFilterChain` and token
+acceptance rule. Verification runs in the chain or, for DCP protocol endpoints, in the DCP module's
+role-specific controller and service. A path no zone matches is denied.
 
 **Zones.**
 
@@ -94,6 +94,13 @@ Accepted means the token authenticates; the zone's authorization rules still app
 The DCP protocol zone always uses DCP authentication. `application.auth.dcp.enabled` only selects the
 credential of the DSP protocol zone.
 
+The connector's DCP protocol chain uses `DcpEndpointGroups` to select the zone and permits requests
+through at the Spring Security layer. The DCP Holder and Issuer controllers validate incoming
+Self-Issued ID Tokens according to their protocol roles. The generic verifier-backed
+`DcpAuthenticationFilter` is not used on this chain: it queries the caller's Credential Service, which
+is the wrong flow for Holder and Issuer requests, and would replay-check the token before the endpoint
+validates it again.
+
 **DCP replaces the configured mode on the DSP protocol chain (#410).** When `application.auth.dcp.enabled=true`,
 the DSP protocol chain authenticates with the DCP authentication component only, and a platform connector
 token gets 401 there. The `aud` of the Self-Issued ID Token must equal the DID of the routed participant.
@@ -115,9 +122,11 @@ DCP administration endpoints are protected.
 - **Protocol authentication component (#410).** The library ships a filter and authentication provider for
   protocol endpoints, in `dcp-common`, with Spring Security as an optional dependency. On success it
   produces an authenticated DCP caller principal carrying the verified caller DID, the participant context
-  and, when present, the validated access token claims. The connector adds it to its DSP protocol chain
-  (when DCP authentication is on) and to its DCP protocol chain. It replaces the pass-through
-  `DcpAuthenticationFilter`. DCP protocol endpoints are never authenticated with Keycloak tokens.
+  and, when present, the validated access token claims. The connector uses this verifier-backed filter on
+  its DSP protocol chain when DCP authentication is enabled. Its DCP protocol chain only selects the DCP
+  endpoint group; the Holder and Issuer validate tokens in their controllers and services because their
+  protocol roles differ from the verifier presentation flow. DCP protocol endpoints are never authenticated
+  with Keycloak tokens.
 - **Host-owned admin protection.** The library does not decide how a host with its own security protects
   the administration endpoints. The connector keeps them in the `/api/**` zone and maps the documented DCP
   admin authorities to `ADMIN` and `SUPER_ADMIN`. Whether a given admin may act on a given participant is
@@ -261,6 +270,9 @@ keeps the TCK and Newman runs working.
   controller mapping in `connector`, `tools`, `catalog`, `negotiation`, `data-transfer` and `dcp/*`, the
   error dispatch, springdoc and static resources; #446 tests every public path without a token and an
   unmatched path for denial, and the TCK and Newman suites run against the change.
+- A new DCP protocol handler could be exposed if it relies only on the connector's path-matching chain.
+  Mitigation: every protected DCP Holder or Issuer handler must validate its Self-Issued ID Token in the
+  DCP module, with module-level tests and connector token-matrix coverage.
 - The public zone's broad DID matcher (`/**/did.json`) exposes more than DID documents. Mitigation: only
   `GenericDidDocumentController` serves such paths, and it answers 404 for anything but an enabled
   participant's DID path; reserved participant IDs (D-ARC-007) keep zone prefixes out of tenant paths.

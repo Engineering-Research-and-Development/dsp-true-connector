@@ -38,9 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The locally minted {@code INTERNAL} protocol token (see {@link JwtService#issueProtocolToken()}) against the
- * three security chains of an {@code INTERNAL}-mode connector: accepted on the protocol routes, 403 on
- * {@code /api/**} and 401 on {@code /internal/**}. The protocol chain decides by the {@code CONNECTOR} role
- * alone, so the extra claims and the missing role below are handled as for any other {@code INTERNAL} JWT.
+ * security zones of an {@code INTERNAL}-mode connector: accepted on DSP protocol routes and rejected with 401
+ * on admin routes because a protocol token is not a UI token.
  */
 class InternalProtocolTokenSecurityIT extends BaseIntegrationTest {
 
@@ -104,11 +103,20 @@ class InternalProtocolTokenSecurityIT extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("/api: a minted protocol token returns 403")
-    void apiRouteRejectsMintedTokenWithForbidden() throws Exception {
+    @DisplayName("/api: a minted protocol token returns 401")
+    void apiRouteRejectsMintedTokenWithUnauthorized() throws Exception {
         mockMvc.perform(get(ApiEndpoints.CATALOG_DATASETS_V1)
                         .header(HttpHeaders.AUTHORIZATION, bearer(jwtService.issueProtocolToken())))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Protocol route: an INTERNAL UI token returns 401")
+    void protocolRouteRejectsUiTokenWithUnauthorized() throws Exception {
+        String uiToken = jwtService.issueTokenPair("matrix-user", "matrix-user@example.com",
+                List.of("ROLE_ADMIN"), TENANT_ID, Map.of()).accessToken();
+
+        catalogRequest(uiToken).andExpect(status().isUnauthorized());
     }
 
     @Test

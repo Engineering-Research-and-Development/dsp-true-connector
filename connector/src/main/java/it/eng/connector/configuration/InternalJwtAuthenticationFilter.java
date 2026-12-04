@@ -27,7 +27,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Filter that validates JWT access tokens for INTERNAL mode admin endpoints.
+ * Filter that validates one kind of JWT access token for an INTERNAL-mode security zone.
  *
  * <p>Reuses {@link JwtService}'s verification logic to avoid duplicating configuration
  * and maintaining multiple sources of truth for the signing key.
@@ -35,9 +35,9 @@ import java.util.stream.Collectors;
  * <p>On successful validation, populates the {@link SecurityContext} with a
  * {@link JwtAuthenticationToken} constructed from mapped claim values.
  *
- * <p>If validation fails (e.g., token is expired or tampered), the filter clears
- * the security context and continues the filter chain, allowing the request to fall through
- * to Basic Authentication (if Basic credentials are provided) or default denial mechanisms.
+ * <p>If validation fails (for example, because the token is expired, tampered or belongs to the other
+ * INTERNAL security zone), the filter clears the security context and continues unauthenticated so the
+ * chain's authorization rule rejects the request.
  */
 @Slf4j
 public class InternalJwtAuthenticationFilter extends OncePerRequestFilter {
@@ -46,16 +46,27 @@ public class InternalJwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String ROLE_PREFIX = "ROLE_";
 
+    /**
+     * The INTERNAL JWT kind accepted by a security chain.
+     */
+    public enum TokenKind {
+        UI,
+        PROTOCOL
+    }
+
     private final JwtService jwtService;
+    private final TokenKind tokenKind;
     private final SecurityContextHolderStrategy securityContextHolderStrategy = SecurityContextHolder.getContextHolderStrategy();
 
     /**
-     * Creates a new filter using the specified {@link JwtService}.
+     * Creates a filter for the expected INTERNAL JWT kind.
      *
      * @param jwtService the service used to verify and decode JWT tokens
+     * @param tokenKind the token kind accepted by this filter
      */
-    public InternalJwtAuthenticationFilter(JwtService jwtService) {
+    public InternalJwtAuthenticationFilter(JwtService jwtService, TokenKind tokenKind) {
         this.jwtService = jwtService;
+        this.tokenKind = tokenKind;
     }
 
     @Override
@@ -83,6 +94,9 @@ public class InternalJwtAuthenticationFilter extends OncePerRequestFilter {
             String tokenType = decodedJWT.getClaim(JwtService.TOKEN_TYPE_CLAIM).asString();
             if (JwtService.REFRESH_TOKEN_TYPE.equals(tokenType)) {
                 throw new JWTVerificationException("Refresh token cannot be used as an access token");
+            }
+            if (!isExpectedTokenKind(decodedJWT)) {
+                throw new JWTVerificationException("JWT token kind does not match the security zone");
             }
 
             log.debug("INTERNAL JWT decoded successfully. Subject: {}", decodedJWT.getSubject());
@@ -150,12 +164,21 @@ public class InternalJwtAuthenticationFilter extends OncePerRequestFilter {
         return roles.stream().map(String::valueOf).toList();
     }
 
+    private boolean isExpectedTokenKind(DecodedJWT decodedJWT) {
+        String email = decodedJWT.getClaim(JwtService.EMAIL_CLAIM).asString();
+        if (tokenKind == TokenKind.UI) {
+            return StringUtils.hasText(email);
+        }
+
+        return JwtService.PROTOCOL_TOKEN_SUBJECT.equals(decodedJWT.getSubject())
+                && !StringUtils.hasText(email);
+    }
+
     /**
      * Skips the {@code /internal/**} zone, which only internal-call tokens authenticate.
      *
-     * <p>Spring Boot also registers this filter bean as a plain servlet filter, so without this check it
-     * would run inside the internal chain, reject the internal-call token and log an error on every
-     * loopback call.
+     * <p>The filter is installed only in the admin or DSP protocol chain. This guard prevents it from
+     * attempting to interpret an internal-call token if a future chain matcher is broadened.
      *
      * @param request the current HTTP request
      * @return {@code true} for requests to {@code /internal/**}

@@ -103,6 +103,24 @@ public class BaseIntegrationTest {
         );
     }
 
+    /**
+     * Returns the mapped host of the shared MongoDB test container.
+     *
+     * @return the MongoDB container host
+     */
+    public static String mongoHost() {
+        return mongoDBContainer.getHost();
+    }
+
+    /**
+     * Returns the mapped port of the shared MongoDB test container.
+     *
+     * @return the MongoDB container port
+     */
+    public static int mongoPort() {
+        return mongoDBContainer.getFirstMappedPort();
+    }
+
     @DynamicPropertySource
     static void containersProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.data.mongodb.host", mongoDBContainer::getHost);

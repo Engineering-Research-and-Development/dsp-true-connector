@@ -37,6 +37,11 @@ and `tenant_id` rules, with a wrong-realm privileged role answered by 401 and an
 scope" paragraph and the "Trust `platform` and `connector-admin` immediately" alternative below are history.
 See [D-ARC-006](D-ARC-006-per-realm-role-allow-list-and-per-tenant-realm-credentials.md).
 
+## Update (2026-12-04)
+The endpoint-zone decision in [D-ARC-008](D-ARC-008-endpoint-zone-security.md) limits the `platform`
+issuer to DSP protocol routes. The connector admin chain no longer accepts platform tokens; using one on
+`/api/**` returns 401 rather than authenticating it and returning 403 for its missing admin role.
+
 ## Decision
 The connector trusts only issuers derived from its own configuration and tenant registry. A trusted
 issuer is `<application.keycloak.base-url>/realms/<realm>` where the realm is the configured
