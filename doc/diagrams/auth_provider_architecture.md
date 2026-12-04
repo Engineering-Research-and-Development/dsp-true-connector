@@ -314,7 +314,8 @@ dcp/dcp-common/src/main/java/it/eng/dcp/common/security/   (DCP protocol authent
                │ 3. Authorization Check        │
                │    /api/**      → admin roles │
                │    DSP protocol → CONNECTOR   │
-               │    DCP protocol → DCP filter  │
+               │    DCP protocol → DCP endpoint│
+               │                     validation│
                └───────────────────────────────┘
                                │
                ┌──────────────┴──────────────┐
@@ -331,11 +332,11 @@ dcp/dcp-common/src/main/java/it/eng/dcp/common/security/   (DCP protocol authent
 
 | `auth.provider` | `dcp.enabled` | Admin / UI | DSP protocol¹ | DCP protocol² | Public / unmatched |
 |---|---:|---|---|---|---|
-| `KEYCLOAK` | `false` | Tenant / connector-admin UI JWT | Platform JWT | DCP Self-Issued ID Token | Public allow-list / deny |
-| `KEYCLOAK` | `true` | Tenant / connector-admin UI JWT | DCP Self-Issued ID Token | DCP Self-Issued ID Token | Public allow-list / deny |
-| `INTERNAL` | `false` | UI JWT | Protocol JWT | DCP Self-Issued ID Token | Public allow-list / deny |
-| `INTERNAL` | `true` | UI JWT | DCP Self-Issued ID Token | DCP Self-Issued ID Token | Public allow-list / deny |
-| `DISABLED` | `false` | `permitAll()` | `permitAll()` | `permitAll()` | Public allow-list / deny |
+| `KEYCLOAK` | `false` | Tenant / connector-admin UI JWT | Platform JWT | DCP endpoint token validation | Public allow-list / deny |
+| `KEYCLOAK` | `true` | Tenant / connector-admin UI JWT | DCP Self-Issued ID Token | DCP endpoint token validation | Public allow-list / deny |
+| `INTERNAL` | `false` | UI JWT | Protocol JWT | DCP endpoint token validation | Public allow-list / deny |
+| `INTERNAL` | `true` | UI JWT | DCP Self-Issued ID Token | DCP endpoint token validation | Public allow-list / deny |
+| `DISABLED` | `false` | `permitAll()` | `permitAll()` | DCP endpoint token validation | Public allow-list / deny |
 | `DISABLED` | `true` | Startup error | Startup error | Startup error | — |
 
 DSP endpoints: `/connector/**`, `/catalog/**`, `/negotiations/**`, `/transfers/**` and tenant-prefixed forms.
@@ -640,7 +641,7 @@ Matched endpoints are open — `permitAll()`; unmatched paths are denied. **Do n
 | `InternalOrDisabledAuthenticationModeCondition` | Enables components used by INTERNAL and DISABLED modes |
 | `DcpEnabledCondition` | Condition: active when `application.auth.dcp.enabled=true` |
 | `DcpEndpointGroups` (`dcp-common`) | Publishes DCP protocol, administration and public endpoint groups |
-| `DcpAuthenticationFilter` (`dcp-common`) | Authenticates the DCP protocol zone and the DSP zone when `application.auth.dcp.enabled=true` |
+| `DcpAuthenticationFilter` (`dcp-common`) | Authenticates the DSP zone when `application.auth.dcp.enabled=true`; DCP protocol endpoints validate tokens in their role-specific controllers |
 
 ---
 

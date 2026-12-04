@@ -91,9 +91,9 @@ connector, Keycloak or the S3 storage uses a public certificate.
 ## Authentication Modes
 
 The connector uses `ConnectorSecurityConfig` to compose six ordered Spring Security filter chains.
-`application.auth.provider` selects the admin and DSP authentication modes; the DCP protocol zone
-always uses DCP authentication unless the overall provider is `DISABLED`. The separate
-`application.auth.dcp.enabled` switch selects DCP authentication only for the DSP protocol zone.
+`application.auth.provider` selects the admin and DSP authentication modes; DCP protocol endpoints
+perform their own DCP token validation. The separate `application.auth.dcp.enabled` switch selects
+DCP authentication only for the DSP protocol zone.
 
 ```properties
 # Primary authentication provider: KEYCLOAK | INTERNAL | DISABLED
@@ -108,11 +108,11 @@ application.auth.provider=KEYCLOAK
 
 | `auth.provider` | `dcp.enabled` | Admin / UI (`/api/**`) | DSP protocol | DCP protocol | Unmatched |
 |-----------------|---------------|------------------------|--------------|--------------|-----------|
-| `KEYCLOAK` | `false` | Tenant and `connector-admin` UI tokens; `ROLE_SUPER_ADMIN` required on tenant, most user and properties routes | Platform token → `ROLE_CONNECTOR` | Self-Issued ID Token → `ROLE_CONNECTOR` | Denied |
-| `KEYCLOAK` | `true` | Tenant and `connector-admin` UI tokens; `ROLE_SUPER_ADMIN` required on tenant, most user and properties routes | Self-Issued ID Token → `ROLE_CONNECTOR` | Self-Issued ID Token → `ROLE_CONNECTOR` | Denied |
-| `INTERNAL` | `false` | UI JWT → `ROLE_ADMIN` or `ROLE_SUPER_ADMIN` | Protocol JWT → `ROLE_CONNECTOR` | Self-Issued ID Token → `ROLE_CONNECTOR` | Denied |
-| `INTERNAL` | `true` | UI JWT → `ROLE_ADMIN` or `ROLE_SUPER_ADMIN` | Self-Issued ID Token → `ROLE_CONNECTOR` | Self-Issued ID Token → `ROLE_CONNECTOR` | Denied |
-| `DISABLED` | `false` | `permitAll()` | `permitAll()` | `permitAll()` | Denied |
+| `KEYCLOAK` | `false` | Tenant and `connector-admin` UI tokens; `ROLE_SUPER_ADMIN` required on tenant, most user and properties routes | Platform token → `ROLE_CONNECTOR` | DCP endpoint token validation | Denied |
+| `KEYCLOAK` | `true` | Tenant and `connector-admin` UI tokens; `ROLE_SUPER_ADMIN` required on tenant, most user and properties routes | Self-Issued ID Token → `ROLE_CONNECTOR` | DCP endpoint token validation | Denied |
+| `INTERNAL` | `false` | UI JWT → `ROLE_ADMIN` or `ROLE_SUPER_ADMIN` | Protocol JWT → `ROLE_CONNECTOR` | DCP endpoint token validation | Denied |
+| `INTERNAL` | `true` | UI JWT → `ROLE_ADMIN` or `ROLE_SUPER_ADMIN` | Self-Issued ID Token → `ROLE_CONNECTOR` | DCP endpoint token validation | Denied |
+| `DISABLED` | `false` | `permitAll()` | `permitAll()` | DCP endpoint token validation | Denied |
 | `DISABLED` | `true` | ❌ startup error | ❌ startup error | ❌ startup error | — |
 
 DSP protocol endpoints: `/{tenantId}/connector/**`, `/{tenantId}/catalog/**`,
@@ -968,15 +968,20 @@ error) is answered with 401 and the request never continues unauthenticated. A p
 DCP-authenticated chain; there is no fall-through to another provider. Tokens and credential payloads
 are not logged.
 
-The DCP protocol zone always uses this DCP verifier when the provider is `KEYCLOAK` or `INTERNAL`,
-for `/<dcpBase>/**`, `/<issuerBase>/**` and their participant-prefixed forms. Public DID documents and
-status lists are matched by the earlier public chain. `application.auth.dcp.enabled` controls only the
-DSP zone: with it off, DSP routes continue using the configured provider.
+The connector's DCP protocol chain matches `/<dcpBase>/**`, `/<issuerBase>/**` and their
+participant-prefixed forms, then lets the DCP endpoints perform their role-specific token validation.
+The Holder and Issuer validate incoming Self-Issued ID Tokens in their controllers and services; the
+verifier-backed filter described above is not applied there because it would query the caller's
+Credential Service and reject valid Holder/Issuer calls. Running both validators would also consume a
+token's replay identifier twice. The DCP chain's `permitAll()` is only at the Spring Security layer:
+protected DCP endpoints still require a valid DCP token. Public DID documents and status lists are
+matched by the earlier public chain. `application.auth.dcp.enabled` controls only the DSP zone: with it
+off, DSP routes continue using the configured provider.
 
 The admin zone always uses the configured provider, never DCP. The flag is independent of
 `application.auth.provider` and can be combined with `KEYCLOAK` or `INTERNAL`; `DISABLED` together with
-`application.auth.dcp.enabled=true` stays a startup error. In `DISABLED` mode, matched DCP routes are
-`permitAll()` for local development; unmatched paths are still denied. In the CI stacks
+`application.auth.dcp.enabled=true` stays a startup error. In `DISABLED` mode, the DCP protocol chain
+still routes protected endpoints to their own token validation; unmatched paths are denied. In the CI stacks
 `application.auth.dcp.enabled` follows
 `CONNECTOR_A_DCP_ENABLED` / `CONNECTOR_B_DCP_ENABLED`, so only `ci/docker/docker-compose-dcp.yml` turns it on.
 

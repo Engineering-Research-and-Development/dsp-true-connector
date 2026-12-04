@@ -381,38 +381,27 @@ public class ConnectorSecurityConfig {
     }
 
     /**
-     * DCP protocol chain for the endpoint groups published by the DCP library.
+     * Routes DCP protocol requests to the DCP endpoints' own authentication.
+     *
+     * <p>The DCP Holder and Issuer validate Self-Issued ID Tokens in their controllers according to their
+     * respective protocol roles. The verifier-backed {@link DcpAuthenticationFilter} is only appropriate for
+     * DSP requests; applying it here would query the caller's Credential Service before the Holder or Issuer
+     * can validate the incoming request.
      *
      * @param http the HTTP security builder
      * @param dcpProperties the DCP base paths used to compute protocol endpoints
-     * @param dcpCallerVerifier verifier of Self-Issued ID Tokens
-     * @param participantResolver resolver of the participant a request is routed to
-     * @param participantProvider provider of participant contexts
      * @return the configured filter chain
      * @throws Exception if the chain cannot be built
      */
     @Bean
     @Order(4)
     SecurityFilterChain dcpProtocolFilterChain(HttpSecurity http,
-                                               DcpProperties dcpProperties,
-                                               ObjectProvider<DcpCallerVerifier> dcpCallerVerifier,
-                                               ObjectProvider<ParticipantContextResolver> participantResolver,
-                                               ObjectProvider<ParticipantContextProvider> participantProvider)
+                                               DcpProperties dcpProperties)
             throws Exception {
         applyCommonConfiguration(http);
         DcpEndpointGroups groups = DcpEndpointGroups.from(dcpProperties);
         http.securityMatcher(groups.protocolPaths().toArray(String[]::new));
-
-        if (authMode == AuthenticationMode.DISABLED) {
-            http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
-        } else {
-            DcpAuthenticationFilter dcp = createDcpAuthenticationFilter(dcpCallerVerifier, participantResolver,
-                    participantProvider);
-            http.addFilterBefore(dcp, UsernamePasswordAuthenticationFilter.class)
-                    .anonymous(AbstractHttpConfigurer::disable)
-                    .authorizeHttpRequests(auth -> auth.anyRequest().hasRole(Role.CONNECTOR.name()))
-                    .exceptionHandling(ex -> ex.authenticationEntryPoint(authEntryPoint));
-        }
+        http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
         return http.build();
     }
 

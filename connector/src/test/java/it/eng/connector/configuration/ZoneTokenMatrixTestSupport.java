@@ -1,7 +1,9 @@
 package it.eng.connector.configuration;
 
+import com.nimbusds.jwt.JWTClaimsSet;
 import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import it.eng.dcp.common.participant.ParticipantContext;
+import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
 import it.eng.dcp.common.security.DcpCaller;
 import it.eng.dcp.common.security.DcpCallerVerifier;
 import it.eng.tools.auth.internal.InternalCallTokenIssuer;
@@ -42,9 +44,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 abstract class ZoneTokenMatrixTestSupport extends BaseKeycloakIntegrationTest {
 
     protected static final String VALID_DCP_TOKEN = "valid-zone-matrix-dcp-token";
+    private static final String VALID_DCP_ACCESS_TOKEN = "valid-zone-matrix-access-token";
+    private static final String DCP_QUERY = """
+            {"@context":["https://w3id.org/dspace-dcp/v1.0/dcp.jsonld"],
+             "type":"PresentationQueryMessage",
+             "scope":["org.eclipse.dspace.dcp.vc.type:MembershipCredential"]}
+            """;
 
     @MockitoBean
     private DcpCallerVerifier dcpCallerVerifier;
+
+    @MockitoBean
+    private SelfIssuedIdTokenService selfIssuedIdTokenService;
 
     @Autowired
     private InternalCallTokenIssuer internalCallTokenIssuer;
@@ -65,6 +76,21 @@ abstract class ZoneTokenMatrixTestSupport extends BaseKeycloakIntegrationTest {
                 .thenThrow(new SecurityException("invalid token"));
         when(dcpCallerVerifier.verify(eq(VALID_DCP_TOKEN), any(ParticipantContext.class)))
                 .thenAnswer(invocation -> new DcpCaller("did:web:holder", invocation.getArgument(1), Map.of(), List.of()));
+        when(selfIssuedIdTokenService.validateToken(anyString(), any(ParticipantContext.class)))
+                .thenThrow(new SecurityException("invalid token"));
+        when(selfIssuedIdTokenService.validateToken(eq(VALID_DCP_TOKEN), any(ParticipantContext.class)))
+                .thenReturn(new JWTClaimsSet.Builder()
+                        .issuer("did:web:verifier")
+                        .subject("did:web:verifier")
+                        .claim("token", VALID_DCP_ACCESS_TOKEN)
+                        .build());
+        when(selfIssuedIdTokenService.validateAccessToken(eq(VALID_DCP_ACCESS_TOKEN), anyString(),
+                any(ParticipantContext.class)))
+                .thenReturn(new JWTClaimsSet.Builder()
+                        .issuer("did:web:holder")
+                        .subject("did:web:holder")
+                        .claim("scope", List.of("org.eclipse.dspace.dcp.vc.type:MembershipCredential"))
+                        .build());
     }
 
     @ParameterizedTest(name = "{1} credential on {0} zone")
@@ -86,13 +112,16 @@ abstract class ZoneTokenMatrixTestSupport extends BaseKeycloakIntegrationTest {
     @DisplayName("A DCP token with a different audience is rejected for the routed participant")
     void mismatchedAudienceGetsUnauthorized() throws Exception {
         String wrongAudienceToken = "token-with-another-audience";
-        mockMvc.perform(get("/issuer/metadata")
-                        .header(HttpHeaders.AUTHORIZATION, bearerToken(wrongAudienceToken)))
+        mockMvc.perform(post("/dcp/presentations/query")
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(wrongAudienceToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(DCP_QUERY))
                 .andExpect(status().isUnauthorized());
 
         ArgumentCaptor<ParticipantContext> participant = ArgumentCaptor.forClass(ParticipantContext.class);
-        verify(dcpCallerVerifier).verify(eq(wrongAudienceToken), participant.capture());
+        verify(selfIssuedIdTokenService).validateToken(eq(wrongAudienceToken), participant.capture());
         assertEquals("did:web:localhost%3A8080:dcp-on", participant.getValue().did());
+        verify(dcpCallerVerifier, org.mockito.Mockito.never()).verify(eq(wrongAudienceToken), any());
     }
 
     @SuppressWarnings("unused")
@@ -109,7 +138,9 @@ abstract class ZoneTokenMatrixTestSupport extends BaseKeycloakIntegrationTest {
             case DSP -> post("/" + TENANT_ID + "/catalog/request")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{}");
-            case DCP -> get("/issuer/metadata");
+            case DCP -> post("/dcp/presentations/query")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(DCP_QUERY);
         };
     }
 

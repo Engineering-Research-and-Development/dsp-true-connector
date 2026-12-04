@@ -1,6 +1,8 @@
 package it.eng.connector.integration;
 
+import com.nimbusds.jwt.JWTClaimsSet;
 import it.eng.dcp.common.participant.ParticipantContext;
+import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
 import it.eng.dcp.common.security.DcpCaller;
 import it.eng.dcp.common.security.DcpCallerVerifier;
 import it.eng.tools.auth.jwt.JwtService;
@@ -23,12 +25,12 @@ import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,11 +51,21 @@ class DcpProtocolAuthenticationIT extends BaseIntegrationTest {
 
     private static final String CATALOG_REQUEST_PATH = "/" + TENANT_ID + "/catalog/request";
     private static final String SI_TOKEN = "valid-self-issued-id-token";
+    private static final String HOLDER_TOKEN = "valid-holder-verifier-token";
+    private static final String HOLDER_ACCESS_TOKEN = "holder-issued-access-token";
     private static final String BAD_TOKEN = "invalid-self-issued-id-token";
     private static final String BODY = "{}";
+    private static final String PRESENTATION_QUERY = """
+            {"@context":["https://w3id.org/dspace-dcp/v1.0/dcp.jsonld"],
+             "type":"PresentationQueryMessage",
+             "scope":["org.eclipse.dspace.dcp.vc.type:MembershipCredential"]}
+            """;
 
     @MockitoBean
     private DcpCallerVerifier dcpCallerVerifier;
+
+    @MockitoBean
+    private SelfIssuedIdTokenService selfIssuedIdTokenService;
 
     @Autowired
     private JwtService jwtService;
@@ -91,16 +103,41 @@ class DcpProtocolAuthenticationIT extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("The DCP protocol zone requires DCP authentication independently of the DSP zone")
-    void dcpProtocolPathRequiresSelfIssuedToken() throws Exception {
-        mockMvc.perform(get("/issuer/metadata"))
+    @DisplayName("The holder authenticates DCP calls through its endpoint-specific token validation")
+    void holderProtocolPathUsesItsOwnTokenValidation() throws Exception {
+        when(selfIssuedIdTokenService.validateToken(eq(HOLDER_TOKEN), any(ParticipantContext.class)))
+                .thenReturn(new JWTClaimsSet.Builder()
+                        .issuer("did:web:verifier")
+                        .subject("did:web:verifier")
+                        .claim("token", HOLDER_ACCESS_TOKEN)
+                        .build());
+        when(selfIssuedIdTokenService.validateAccessToken(eq(HOLDER_ACCESS_TOKEN), eq("did:web:verifier"),
+                any(ParticipantContext.class)))
+                .thenReturn(new JWTClaimsSet.Builder()
+                        .issuer(CONNECTOR_DID)
+                        .subject("did:web:holder")
+                        .claim("scope", List.of("org.eclipse.dspace.dcp.vc.type:MembershipCredential"))
+                        .build());
+
+        mockMvc.perform(post("/dcp/presentations/query")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + HOLDER_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PRESENTATION_QUERY))
+                .andExpect(status().isOk());
+
+        verify(selfIssuedIdTokenService).validateToken(eq(HOLDER_TOKEN), any(ParticipantContext.class));
+        verify(dcpCallerVerifier, never()).verify(eq(HOLDER_TOKEN), any(ParticipantContext.class));
+    }
+
+    @Test
+    @DisplayName("A holder protocol request without a token is rejected by the holder")
+    void holderProtocolPathRequiresSelfIssuedToken() throws Exception {
+        mockMvc.perform(post("/dcp/presentations/query")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PRESENTATION_QUERY))
                 .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(get("/issuer/metadata")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + SI_TOKEN))
-                .andExpect(status().is(allOf(not(401), not(403))));
-
-        verify(dcpCallerVerifier).verify(eq(SI_TOKEN), any(ParticipantContext.class));
+        verify(dcpCallerVerifier, never()).verify(anyString(), any(ParticipantContext.class));
     }
 
     @Test

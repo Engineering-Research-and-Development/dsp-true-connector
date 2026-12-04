@@ -47,7 +47,7 @@ Servlet container ─► DelegatingFilterProxy("springSecurityFilterChain") ─�
    │    @Order(1) explicit public allow-list          public chain
    │    @Order(2) /api/**, /actuator/**, /env        admin chain     ◄── keycloakAuthenticationFilter
    │    @Order(3) DSP protocol paths                 protocol chain  ◄── keycloakProtocolAuthenticationFilter
-   │    @Order(4) DCP protocol paths                 DCP chain
+   │    @Order(4) DCP protocol paths                 DCP chain → endpoint token validation
    │    @Order(5) everything else                    default chain (denyAll)
    ▼
 SecurityContextHolderFilter        (empty context per request; nothing is loaded from a session)
