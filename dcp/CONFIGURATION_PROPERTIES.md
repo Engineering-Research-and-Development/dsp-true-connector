@@ -22,6 +22,7 @@ All properties share the `dcp.*` prefix (bound to `DcpProperties`), with a few s
 13. [Complete Example — Holder + Verifier](#13-complete-example--holder--verifier)
 14. [Host Application Note — `dcp.did.cache.ttl`](#14-host-application-note--dcpdidcachettl)
 15. [Participant Context and Base Paths](#15-participant-context-and-base-paths)
+16. [Administration Users and Default Security Chains](#16-administration-users-and-default-security-chains)
 
 ---
 
@@ -394,4 +395,26 @@ dcp.participant.resolver=fixed
 dcp.base-path.dcp=dcp
 dcp.base-path.issuer=issuer
 dcp.key-grace-period=PT24H
+```
+
+---
+
+## 16. Administration Users and Default Security Chains
+
+When the host application defines no `SecurityFilterChain` (a standalone Issuer, or any host that only adds the DCP libraries) and Spring Security is on the classpath, `dcp-common` registers default security chains. A host that defines its own chain, such as the TRUE Connector, ignores these properties. See the security contract section of the `dcp-common` README for the endpoint groups and the authorities.
+
+| Property | Required | Default | Description |
+|---|---|---|---|
+| `dcp.admin.users[n].username` | No | — | User name of an administration user (HTTP Basic). Must be unique (ignoring case), without surrounding whitespace. |
+| `dcp.admin.users[n].password` | With a user | — | Password hash in Spring Security `DelegatingPasswordEncoder` format, for example `{bcrypt}$2a$10$...`. A malformed value fails startup; the password is never logged. |
+| `dcp.admin.users[n].authorities[m]` | With a user | — | Authorities of the user: `DCP_ISSUER_ADMIN` for `/api/issuer/**`, `DCP_HOLDER_ADMIN` for the Holder administration endpoints (`/api/did/**`, `/api/key/**`, `/api/v1/dcp/**`, `/api/dev/token/**`). |
+| `dcp.security.protocol-authentication.enabled` | No | `false` | Authenticate every protocol request in the chain with the `DcpAuthenticationFilter` (needs a `DcpCallerVerifier` bean; startup fails without one). By default the protocol endpoints validate the Self-Issued ID Token themselves. |
+
+No administration user is configured by default: every administration request is answered with `401` until one is added.
+
+```properties
+dcp.admin.users[0].username=dcp-admin
+dcp.admin.users[0].password={bcrypt}$2a$10$<bcrypt hash of the password>
+dcp.admin.users[0].authorities[0]=DCP_ISSUER_ADMIN
+dcp.admin.users[0].authorities[1]=DCP_HOLDER_ADMIN
 ```

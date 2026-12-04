@@ -88,7 +88,9 @@ issuer.credentials.supported[0].format=jwt_vc
 
 ### Administration API users
 
-The administration API (`/api/issuer/**`: approve, reject, credential revocation, key rotation) uses HTTP Basic. Users come from
+The administration API (`/api/issuer/**`: approve, reject, credential revocation, key rotation) uses HTTP Basic. The Issuer
+takes this from the default security chains of the DCP library (`dcp-common`), which register only because the Issuer
+defines no `SecurityFilterChain` of its own; the `dcp.admin.users[n]` properties are unchanged. Users come from
 configuration; the password is stored as a hash in Spring Security `DelegatingPasswordEncoder` format
 (`{bcrypt}<hash>`, `{argon2}...`, `{pbkdf2}...`, `{scrypt}...`). Every user that may call the API needs the
 authority `DCP_ISSUER_ADMIN`; an authenticated user without it gets `403`.

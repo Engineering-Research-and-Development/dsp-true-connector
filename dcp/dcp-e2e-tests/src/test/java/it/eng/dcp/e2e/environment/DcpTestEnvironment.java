@@ -77,9 +77,15 @@ public abstract class DcpTestEnvironment {
     /** Plain password of {@link #ISSUER_ADMIN_USERNAME}; e2e test value only. */
     protected static final String ISSUER_ADMIN_PASSWORD = "issuer-admin-e2e-password";
 
+    /** Holder administration user configured in {@code application-holderverifier.properties}. */
+    protected static final String HOLDER_ADMIN_USERNAME = "holder-admin";
+    /** Plain password of {@link #HOLDER_ADMIN_USERNAME}; e2e test value only. */
+    protected static final String HOLDER_ADMIN_PASSWORD = "holder-admin-e2e-password";
+
     protected static RestTemplate issuerClient;
     protected static RestTemplate issuerAdminClient;
     protected static RestTemplate holderClient;
+    protected static RestTemplate holderAdminClient;
     protected static RestTemplate verifierClient;
 
     protected static String environmentName;
@@ -278,6 +284,9 @@ public abstract class DcpTestEnvironment {
                 .basicAuthentication(ISSUER_ADMIN_USERNAME, ISSUER_ADMIN_PASSWORD)
                 .build();
         holderClient = builder.rootUri(holderBaseUrl).build();
+        holderAdminClient = builder.rootUri(holderBaseUrl)
+                .basicAuthentication(HOLDER_ADMIN_USERNAME, HOLDER_ADMIN_PASSWORD)
+                .build();
         verifierClient = builder.rootUri(verifierBaseUrl).build();
     }
 
@@ -337,6 +346,15 @@ public abstract class DcpTestEnvironment {
      */
     public RestTemplate getHolderClient() {
         return holderClient;
+    }
+
+    /**
+     * Gets the RestTemplate for the Holder administration API ({@code /api/**}), with HTTP Basic credentials.
+     *
+     * @return configured RestTemplate
+     */
+    public RestTemplate getHolderAdminClient() {
+        return holderAdminClient;
     }
 
     /**

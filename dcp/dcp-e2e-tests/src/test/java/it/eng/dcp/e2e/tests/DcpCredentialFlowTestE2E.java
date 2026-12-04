@@ -804,7 +804,7 @@ class DcpCredentialFlowTestE2E extends DcpTestEnvironment {
 
         HttpEntity<Map<String, String>> requestEntity = new HttpEntity<>(tokenRequest);
 
-        ResponseEntity<Map<String, Object>> tokenResponse = getHolderClient().exchange(
+        ResponseEntity<Map<String, Object>> tokenResponse = getHolderAdminClient().exchange(
             "/api/dev/token/generate",
             HttpMethod.POST,
             requestEntity,
@@ -828,7 +828,7 @@ class DcpCredentialFlowTestE2E extends DcpTestEnvironment {
         form.add("audience", audienceDid);
         form.add("bearer_access_scope", scope);
 
-        ResponseEntity<Map<String, Object>> tokenResponse = getHolderClient().exchange(
+        ResponseEntity<Map<String, Object>> tokenResponse = getHolderAdminClient().exchange(
                 "/api/dev/token/generate/token",
                 HttpMethod.POST,
                 new HttpEntity<>(form, headers),
@@ -973,7 +973,7 @@ class DcpCredentialFlowTestE2E extends DcpTestEnvironment {
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<List<String>> request = new HttpEntity<>(List.of(getAnyCredentialId()), headers);
 
-        ResponseEntity<Map<String, Object>> response = getHolderClient().exchange(
+        ResponseEntity<Map<String, Object>> response = getHolderAdminClient().exchange(
                 "/api/v1/dcp/credentials/request",
                 HttpMethod.POST,
                 request,

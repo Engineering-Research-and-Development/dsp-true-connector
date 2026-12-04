@@ -1,10 +1,7 @@
 package it.eng.dcp.e2e;
 
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.actuate.autoconfigure.security.servlet.ManagementWebSecurityAutoConfiguration;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
-import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 
 /**
  * Test application configuration for Holder+Verifier E2E tests.
@@ -15,16 +12,12 @@ import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServic
  * <p>Note: dcp-common beans are automatically included through holder and verifier
  * auto-configuration dependencies.
  *
- * <p>Spring Security is on the classpath only because the e2e module also runs the Issuer, which needs it
- * for its administration API. The Holder and Verifier keep their own DCP token checks, so the Spring Boot
- * security auto-configuration is excluded here instead of protecting every endpoint with a generated user.
+ * <p>The application defines no security of its own, so the default chains of the DCP library apply: the
+ * administration endpoints need HTTP Basic with the {@code DCP_HOLDER_ADMIN} authority (users from
+ * {@code dcp.admin.users[n]}), the DID documents are public and the DCP protocol endpoints keep their own
+ * Self-Issued ID Token checks.
  */
-
-@SpringBootApplication(exclude = {
-        SecurityAutoConfiguration.class,
-        UserDetailsServiceAutoConfiguration.class,
-        ManagementWebSecurityAutoConfiguration.class
-})
+@SpringBootApplication
 public class HolderVerifierTestApplication {
 
     public static void main(String[] args) {

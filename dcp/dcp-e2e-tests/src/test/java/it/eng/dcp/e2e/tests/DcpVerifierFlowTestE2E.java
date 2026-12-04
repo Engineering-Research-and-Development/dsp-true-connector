@@ -789,7 +789,7 @@ class DcpVerifierFlowTestE2E extends DcpTestEnvironment {
         form.add("audience", audienceDid);
         form.add("bearer_access_scope", scope);
 
-        ResponseEntity<Map<String, Object>> tokenResponse = getHolderClient().exchange(
+        ResponseEntity<Map<String, Object>> tokenResponse = getHolderAdminClient().exchange(
             "/api/dev/token/generate/token",
             HttpMethod.POST,
             new HttpEntity<>(form, headers),
@@ -822,7 +822,7 @@ class DcpVerifierFlowTestE2E extends DcpTestEnvironment {
             tokenRequest.put("accessToken", accessToken);
         }
 
-        ResponseEntity<Map<String, Object>> tokenResponse = getHolderClient().exchange(
+        ResponseEntity<Map<String, Object>> tokenResponse = getHolderAdminClient().exchange(
             "/api/dev/token/generate",
             HttpMethod.POST,
             new HttpEntity<>(tokenRequest),
@@ -886,7 +886,7 @@ class DcpVerifierFlowTestE2E extends DcpTestEnvironment {
 
         HttpEntity<Map<String, String>> requestEntity = new HttpEntity<>(tokenRequest);
 
-        ResponseEntity<Map<String, Object>> tokenResponse = getHolderClient().exchange(
+        ResponseEntity<Map<String, Object>> tokenResponse = getHolderAdminClient().exchange(
             "/api/dev/token/generate",
             HttpMethod.POST,
             requestEntity,
