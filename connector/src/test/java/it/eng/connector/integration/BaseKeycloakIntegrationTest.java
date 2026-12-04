@@ -34,8 +34,8 @@ import java.util.List;
  *
  * <p>The connector trusts the realm of every enabled tenant through the trusted-issuer registry. The test
  * seed binds tenant {@code engineering-a} to {@code tenant-EngineeringA}; no tenant is bound to
- * {@code tenant-EngineeringB} unless a test inserts one. Platform tokens are trusted on protocol routes
- * (and get 403 on {@code /api/**}); super-admin tokens are trusted on {@code /api/**}.
+ * {@code tenant-EngineeringB} unless a test inserts one. Platform tokens are trusted only on DSP protocol
+ * routes; tenant and super-admin UI tokens are trusted on {@code /api/**}.
  */
 @TestPropertySource(properties = "application.auth.provider=KEYCLOAK")
 public abstract class BaseKeycloakIntegrationTest extends BaseIntegrationTest {

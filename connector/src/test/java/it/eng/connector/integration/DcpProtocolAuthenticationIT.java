@@ -28,6 +28,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -87,6 +88,19 @@ class DcpProtocolAuthenticationIT extends BaseIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("The DCP protocol zone requires DCP authentication independently of the DSP zone")
+    void dcpProtocolPathRequiresSelfIssuedToken() throws Exception {
+        mockMvc.perform(get("/issuer/metadata"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/issuer/metadata")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + SI_TOKEN))
+                .andExpect(status().is(allOf(not(401), not(403))));
+
+        verify(dcpCallerVerifier).verify(eq(SI_TOKEN), any(ParticipantContext.class));
     }
 
     @Test

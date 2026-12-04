@@ -35,9 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Verifies that the {@code KEYCLOAK} security chain selects the signing keys per issuer through the
  * trusted-issuer registry.
  *
- * <p>On {@code /api/**} the realm of every enabled tenant, looked up on every request, the
- * {@code connector-admin} realm and the {@code platform} realm are trusted. A platform token holds
- * {@code ROLE_CONNECTOR} only and gets 403. A tenant token must carry the {@code dsp-true-connector} audience and must not hold the
+ * <p>On {@code /api/**} the realm of every enabled tenant, looked up on every request, and the
+ * {@code connector-admin} realm are trusted. The platform realm is not trusted on admin routes. A tenant token must carry the {@code dsp-true-connector} audience and must not hold the
  * {@code SUPER_ADMIN} or {@code CONNECTOR} realm role.
  */
 class KeycloakIssuerRegistryIT extends BaseKeycloakIntegrationTest {
@@ -82,9 +81,9 @@ class KeycloakIssuerRegistryIT extends BaseKeycloakIntegrationTest {
     }
 
     @Test
-    @DisplayName("Platform client-credentials token authenticates on /api but is denied (ROLE_CONNECTOR only)")
-    void platformTokenReturnsForbidden() throws Exception {
-        performProtected(connectorAccessToken(), status().isForbidden());
+    @DisplayName("Platform client-credentials token is rejected on /api")
+    void platformTokenReturnsUnauthorized() throws Exception {
+        performProtected(connectorAccessToken(), status().isUnauthorized());
     }
 
     @Test

@@ -12,9 +12,9 @@ class SwaggerUiDisabledIT extends BaseIntegrationTest {
     @DisplayName("Swagger endpoints are unavailable by default")
     void swaggerEndpointsAreUnavailableByDefault() throws Exception {
         mockMvc.perform(get("/swagger-ui.html"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/v3/api-docs"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
     }
 }

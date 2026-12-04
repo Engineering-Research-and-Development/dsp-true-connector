@@ -1,6 +1,7 @@
 package it.eng.connector.integration;
 
 import it.eng.dcp.common.participant.ParticipantContext;
+import it.eng.dcp.common.security.DcpCaller;
 import it.eng.dcp.common.security.DcpCallerVerifier;
 import it.eng.tools.auth.jwt.JwtService;
 import org.junit.jupiter.api.DisplayName;
@@ -13,19 +14,30 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.util.List;
+import java.util.Map;
+
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * With {@code application.auth.dcp.enabled=false} the tenant protocol paths keep the configured authentication
- * mode ({@code INTERNAL} here) and DCP verification is never attempted.
+ * With {@code application.auth.dcp.enabled=false} DSP paths keep the configured authentication mode
+ * ({@code INTERNAL} here), while the DCP protocol zone remains authenticated.
  */
-@TestPropertySource(properties = "application.auth.dcp.enabled=false")
+@TestPropertySource(properties = {
+        "application.auth.dcp.enabled=false",
+        "dcp.connector-did=did:web:localhost%3A8080:dcp-disabled",
+        "dcp.keystore.path=src/main/resources/eckey.p12"
+})
 @SpringBootTest(
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = "server.port=0")
@@ -38,6 +50,23 @@ class DcpProtocolAuthenticationDisabledIT extends BaseIntegrationTest {
 
     @Autowired
     private JwtService jwtService;
+
+    @Test
+    @DisplayName("The DCP protocol zone stays authenticated when DCP authentication is disabled for DSP")
+    void dcpProtocolStillRequiresSelfIssuedToken() throws Exception {
+        String selfIssuedToken = "valid-dcp-protocol-token";
+        when(dcpCallerVerifier.verify(eq(selfIssuedToken), any(ParticipantContext.class)))
+                .thenAnswer(invocation -> new DcpCaller("did:web:holder", invocation.getArgument(1), Map.of(), List.of()));
+
+        mockMvc.perform(get("/issuer/metadata"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/issuer/metadata")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + selfIssuedToken))
+                .andExpect(status().is(allOf(not(401), not(403))));
+
+        verify(dcpCallerVerifier).verify(eq(selfIssuedToken), any(ParticipantContext.class));
+    }
 
     @Test
     @DisplayName("The configured INTERNAL protocol token authenticates and DCP is not consulted")

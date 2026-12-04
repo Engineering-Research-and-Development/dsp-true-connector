@@ -143,7 +143,7 @@ public class InternalAuthFlowIT extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("Full authentication lifecycle for protocol endpoint: login -> protected call -> refresh -> logout -> rejection of revoked token")
+    @DisplayName("Internal login lifecycle keeps UI JWTs out of protocol routes")
     void fullAuthLifecycleFlow_protocol() throws Exception {
         String email = "lifecycle@test.com";
         String password = "password123";
@@ -165,7 +165,7 @@ public class InternalAuthFlowIT extends BaseIntegrationTest {
         String accessToken1 = (String) responseMap.get("access_token");
         String refreshToken1 = (String) responseMap.get("refresh_token");
 
-        // 2. Protected Call
+        // A login JWT is a UI credential and is not accepted as a DSP protocol token.
 
         ContractNegotiation cn = ContractNegotiation.Builder.newInstance()
                 .consumerPid("urn:uuid:" + UUID.randomUUID())
@@ -180,7 +180,7 @@ public class InternalAuthFlowIT extends BaseIntegrationTest {
         mockMvc.perform(get("/" + TENANT_ID + "/negotiations/" + cn.getProviderPid())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken1)
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk());
+                .andExpect(status().isUnauthorized());
 
         // 3. Refresh (Rotation)
         MvcResult refreshResult = mockMvc.perform(post(ApiEndpoints.AUTH_V1 + "/refresh")
@@ -197,11 +197,11 @@ public class InternalAuthFlowIT extends BaseIntegrationTest {
         String accessToken2 = (String) refreshResponseMap.get("access_token");
         String refreshToken2 = (String) refreshResponseMap.get("refresh_token");
 
-        // 3. Protected Call
+        // Refreshing preserves the UI token kind; it remains invalid on DSP protocol routes.
         mockMvc.perform(get("/" + TENANT_ID + "/negotiations/" + cn.getProviderPid())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken2)
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk());
+                .andExpect(status().isUnauthorized());
 
         // 5. Logout
         mockMvc.perform(post(ApiEndpoints.AUTH_V1 + "/logout")
@@ -328,7 +328,7 @@ public class InternalAuthFlowIT extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("Cross access test: ADMIN role sends request to protocol endpoint and vice versa")
+    @DisplayName("Cross-access test: UI JWTs cannot authenticate DSP requests")
     void crossAccessTest() throws Exception {
         String email = "admin@test.com";
         String password = "password123";
@@ -363,7 +363,7 @@ public class InternalAuthFlowIT extends BaseIntegrationTest {
         mockMvc.perform(get("/" + TENANT_ID + "/negotiations/" + cn.getProviderPid())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken1)
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         String email2 = "connector@test.com";
         String password2 = "password123";

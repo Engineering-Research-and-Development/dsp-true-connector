@@ -52,8 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>Protocol routes trust the {@code platform} issuer only: the token's {@code aud} must contain
  * {@code dsp-true-connector}, its {@code azp} must be {@code dsp-connector-backend} and its realm roles must
  * hold {@code CONNECTOR} and no other privileged role. Any other token, tenant and super-admin tokens included,
- * gets 401. On {@code /api/**} a valid platform token authenticates but holds {@code ROLE_CONNECTOR} only, so it
- * gets 403.
+ * gets 401. The admin chain does not trust platform tokens, so they also get 401 on {@code /api/**}.
  *
  * <p>The cases that need a platform token with a single rule broken change the shared Keycloak container
  * through the admin API (an extra client, a removed role or client scope) and restore it afterwards.
@@ -205,17 +204,17 @@ class KeycloakProtocolTrustIT extends BaseKeycloakIntegrationTest {
     @ParameterizedTest(name = "[{index}] GET {0}")
     @ValueSource(strings = {ApiEndpoints.PROPERTIES_V1 + "/", ApiEndpoints.CATALOG_DATASETS_V1,
             ApiEndpoints.NEGOTIATION_V1, ApiEndpoints.USERS_V1 + "/me"})
-    @DisplayName("/api: a valid platform token returns 403, with or without an X-Tenant-Id header")
-    void platformTokenOnApiReturnsForbidden(String route) throws Exception {
+    @DisplayName("/api: a valid platform token returns 401, with or without an X-Tenant-Id header")
+    void platformTokenOnApiReturnsUnauthorized(String route) throws Exception {
         String token = connectorAccessToken();
 
         mockMvc.perform(get(route).header(HttpHeaders.AUTHORIZATION, bearerToken(token)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(get(route)
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(token))
                         .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
                         .header("X-Tenant-Id", TENANT_ID))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     /**

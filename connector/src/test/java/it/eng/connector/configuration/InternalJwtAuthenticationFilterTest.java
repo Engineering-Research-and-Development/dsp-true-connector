@@ -32,7 +32,8 @@ class InternalJwtAuthenticationFilterTest {
     private static final String SECRET = "unit-test-secret-value-with-at-least-256-bits!!";
 
     private JwtService jwtService;
-    private InternalJwtAuthenticationFilter filter;
+    private InternalJwtAuthenticationFilter uiFilter;
+    private InternalJwtAuthenticationFilter protocolFilter;
 
     @BeforeEach
     void setUp() {
@@ -43,7 +44,8 @@ class InternalJwtAuthenticationFilterTest {
         jwtProperties.setRefreshExpirationMs(604_800_000L);
         jwtService = new JwtService(jwtProperties);
         jwtService.init();
-        filter = new InternalJwtAuthenticationFilter(jwtService);
+        uiFilter = new InternalJwtAuthenticationFilter(jwtService, InternalJwtAuthenticationFilter.TokenKind.UI);
+        protocolFilter = new InternalJwtAuthenticationFilter(jwtService, InternalJwtAuthenticationFilter.TokenKind.PROTOCOL);
     }
 
     @AfterEach
@@ -54,7 +56,7 @@ class InternalJwtAuthenticationFilterTest {
     @Test
     @DisplayName("Should authenticate an email-less protocol token with ROLE_CONNECTOR and principal name = sub")
     void authenticatesProtocolTokenWithSubAsPrincipalName() throws Exception {
-        Authentication authentication = filterWithBearer(jwtService.issueProtocolToken());
+        Authentication authentication = filterWithBearer(protocolFilter, jwtService.issueProtocolToken());
 
         assertNotNull(authentication);
         assertInstanceOf(JwtAuthenticationToken.class, authentication);
@@ -68,7 +70,7 @@ class InternalJwtAuthenticationFilterTest {
         String accessToken = jwtService.issueTokenPair("user-1", "user@example.com", List.of("ADMIN"),
                 "tenant-a", Map.of()).accessToken();
 
-        Authentication authentication = filterWithBearer(accessToken);
+        Authentication authentication = filterWithBearer(uiFilter, accessToken);
 
         assertNotNull(authentication);
         assertEquals("user@example.com", authentication.getName());
@@ -93,7 +95,7 @@ class InternalJwtAuthenticationFilterTest {
         String accessToken = jwtService.issueTokenPair("user-1", "user@example.com", List.of(role),
                 null, Map.of()).accessToken();
 
-        Authentication authentication = filterWithBearer(accessToken);
+        Authentication authentication = filterWithBearer(uiFilter, accessToken);
 
         assertNotNull(authentication);
         assertEquals(Set.of(expectedAuthority), authorityNames(authentication));
@@ -105,7 +107,7 @@ class InternalJwtAuthenticationFilterTest {
         String accessToken = jwtService.issueTokenPair("user-1", "user@example.com",
                 List.of("admin", "super_admin", "connector"), null, Map.of()).accessToken();
 
-        Authentication authentication = filterWithBearer(accessToken);
+        Authentication authentication = filterWithBearer(uiFilter, accessToken);
 
         assertNotNull(authentication);
         assertEquals(Set.of("ROLE_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_CONNECTOR"), authorityNames(authentication));
@@ -118,7 +120,7 @@ class InternalJwtAuthenticationFilterTest {
                 "tenant-a", Map.of()).accessToken();
 
         JwtAuthenticationToken authentication = assertInstanceOf(JwtAuthenticationToken.class,
-                filterWithBearer(accessToken));
+                filterWithBearer(uiFilter, accessToken));
 
         assertEquals("tenant-a", authentication.getToken().getClaimAsString(JwtService.TENANT_ID_CLAIM));
         assertFalse(authentication.getToken().hasClaim("tenantId"));
@@ -130,14 +132,29 @@ class InternalJwtAuthenticationFilterTest {
         String refreshToken = jwtService.issueTokenPair("user-1", "user@example.com", List.of("ADMIN"),
                 "tenant-a", Map.of()).refreshToken();
 
-        assertNull(filterWithBearer(refreshToken));
+        assertNull(filterWithBearer(uiFilter, refreshToken));
     }
 
-    private Authentication filterWithBearer(String token) throws Exception {
+    @Test
+    @DisplayName("Should not authenticate a protocol token in the admin filter")
+    void rejectsProtocolTokenInUiFilter() throws Exception {
+        assertNull(filterWithBearer(uiFilter, jwtService.issueProtocolToken()));
+    }
+
+    @Test
+    @DisplayName("Should not authenticate a UI token in the protocol filter")
+    void rejectsUiTokenInProtocolFilter() throws Exception {
+        String uiToken = jwtService.issueTokenPair("user-1", "user@example.com", List.of("ROLE_ADMIN"),
+                "tenant-a", Map.of()).accessToken();
+
+        assertNull(filterWithBearer(protocolFilter, uiToken));
+    }
+
+    private Authentication filterWithBearer(InternalJwtAuthenticationFilter targetFilter, String token) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/catalog/request");
         request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token);
 
-        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+        targetFilter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
 
         return SecurityContextHolder.getContext().getAuthentication();
     }
