@@ -1,4 +1,4 @@
-package it.eng.connector.configuration;
+package it.eng.connector.integration;
 
 import it.eng.datatransfer.service.TransferProcessStrategy;
 import org.junit.jupiter.api.BeforeEach;
