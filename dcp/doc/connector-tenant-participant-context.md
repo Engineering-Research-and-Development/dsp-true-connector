@@ -1,6 +1,6 @@
 # Connector Tenant and DCP Participant Context
 
-**Status:** Review draft for PR #476; not committed.
+**Status:** Describes the behaviour merged in PR #476 (#444). Sections marked **Target** describe the planned alignment tracked in #479 (I1), #480 (I2) and #481 (I3), under roadmap #397.
 
 This note explains how the connector's tenant model relates to DCP participant contexts, and how both differ from the existing DSP tenant routing and connector management APIs.
 
@@ -8,12 +8,34 @@ This note explains how the connector's tenant model relates to DCP participant c
 
 | Identifier | Source and purpose |
 |---|---|
-| Connector `tenantId` | `Tenant.id`. It is the key used by the connector tenant registry and the leading path segment on tenant-scoped routes. |
-| DCP participant context ID | An opaque ID understood by the DCP SPI. The connector adapter deliberately sets it to the same value as `Tenant.id`; there is no mapping table or transformation. |
-| DCP participant DID | Derived from the configured DCP public host and the tenant ID: `did:web:<host>:<tenantId>`. For example, tenant `engineering-a` becomes `did:web:connector.example:engineering-a`. Host ports follow `did:web` encoding rules, e.g. `%3A8443`. |
-| `Tenant.participantId` | A separate connector/DSP business identifier. Negotiation code reads it for DSP offer assigner/assignee values. The DCP adapter does **not** use it as the participant context ID or DID suffix. |
+| Connector `tenantId` | `Tenant.id`. It is the key used by the connector tenant registry and the leading path segment on tenant-scoped routes. It is immutable, must match `^[a-zA-Z0-9-]+$` and must not be a reserved ID (see [Tenant ID rules](#tenant-id-rules)). |
+| DCP participant context ID | An opaque, internal ID understood by the DCP SPI; DCP never interprets it. The connector adapter deliberately sets it to the same value as `Tenant.id`; there is no mapping table or transformation. It is **not** the DID: EDC likewise keeps the participant context ID separate from the participant identity, and describes it as "different from the stable DSP - dataspace ID or a DID". |
+| DCP participant DID | The participant's global, verifiable identity: token `iss`/`sub`/`aud` and the DID document `id`. DCP v1.0.1 requires the Participant ID to be a DID. Derived from the configured DCP public host and the tenant ID: `did:web:<host>:<tenantId>`. For example, tenant `engineering-a` becomes `did:web:connector.example:engineering-a`. A host port is percent-encoded per the `did:web` method: `did:web:localhost%3A8081:engineering-a` resolves to `https://localhost:8081/engineering-a/did.json`, whereas `did:web:localhost:8081:engineering-a` would resolve to `https://localhost/8081/engineering-a/did.json`. |
+| `Tenant.participantId` | The connector's DSP business identifier. Negotiation code reads it for DSP offer assigner/assignee values and it identifies the participant in catalogs. It is immutable after creation and unique. **Today** it is free-form and independent of the DID; the DCP adapter does **not** use it. **Target (#479):** when `dcp.participant.resolver=path`, it equals the tenant's DID. |
 
-For example, a tenant may have `Tenant.id=engineering-a` and `Tenant.participantId=urn:connector:engineering-a`. DCP uses `engineering-a` as its participant context ID and builds the DID from that ID; DSP negotiation configuration may use `urn:connector:engineering-a`.
+### Why `Tenant.participantId` should equal the DID
+
+- DCP v1.0.1 (Identities): the Participant ID MUST be a DID, and the `iss` and `sub` of the Self-Issued ID Token MUST equal the participant's DID.
+- DSP 2025-1 only requires `assigner`/`assignee` to be a "dataspace-specific unique identifier of the Agreement parties" and requires a `participantId` on the catalog; it does not require them to equal the authenticated identity. The version endpoint's `identifierType` (for example `did:web`) states which kind of identifier a participant uses.
+- With DCP active, a DSP party named `urn:connector:engineering-a` cannot be tied to the DID that authenticated the call. Using the DID removes the ambiguity. Any stricter check of party fields against the authenticated DID is optional hardening beyond the specifications (#481).
+
+### Current and target pairing
+
+Current (before #479): a tenant may have `Tenant.id=engineering-a` and `Tenant.participantId=urn:connector:engineering-a`. DCP uses `engineering-a` as its participant context ID and builds the DID from that ID; DSP negotiation uses `urn:connector:engineering-a`. This pairing is not conformant when DCP authentication is on.
+
+Target (path mode, #479): `Tenant.id=engineering-a`, participant context ID `engineering-a`, DID and `Tenant.participantId` both `did:web:connector.example:engineering-a`. If `participantId` is omitted at tenant creation it defaults to the DID; a different value is rejected. Existing tenants are re-keyed by the #448 migration, which also moves the seed files and CI configuration to DIDs. In `fixed` mode nothing changes.
+
+## Tenant ID rules
+
+The tenant ID is the DID path suffix, the participant context ID and the first URL segment, so it is constrained:
+
+- Format: `TenantService` accepts only `^[a-zA-Z0-9-]+$` (a single URL-safe segment: no `:`, `/` or `%`, which would change the `did:web` path or need encoding). `did:web` paths are case-sensitive.
+- Reserved: `internal`, `api`, `actuator`, `.well-known`, `connector`, `catalog`, `negotiations`, `transfers`, `consumer` and the configured DCP base paths are rejected so they cannot shadow security, DSP or DCP routes.
+- Immutable: the tenant update request preserves the ID. Renaming a tenant would change its DID, so it is not supported; create a new tenant instead.
+
+## Changing the public DCP host
+
+The DID contains the configured public host, so changing the host (domain, port or gateway) changes every tenant DID. `did:web` has no continuity across hosts: a new host is a new identity. Planned support (#480, after #448) is an opt-in startup migration, `dcp.participant.migrate-did-host-from=<old host>`, that moves matching tenants' `participantId` to the new DID. Stored Verifiable Credentials are not migrated, because they are bound to the old DIDs and signed under the old issuer DIDs: re-issue them to the new DIDs, update trusted-issuer and trusted-holder lists on counterparties, and note that existing agreements keep the identifiers they were created with. Until #480 lands, plan a host change as a new deployment identity.
 
 ## How the DCP adapter resolves a participant
 
