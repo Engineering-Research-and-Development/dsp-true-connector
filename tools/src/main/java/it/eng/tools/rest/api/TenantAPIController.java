@@ -18,6 +18,7 @@ import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -129,7 +130,7 @@ public class TenantAPIController {
      */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<GenericApiResponse<Tenant>> createTenant(@RequestBody TenantCreateRequest request) {
-        Tenant tenant = request.getParticipantId() != null
+        Tenant tenant = StringUtils.hasText(request.getParticipantId())
                 ? request.toTenant()
                 : request.toTenant(tenantService.resolveParticipantId(request.getId(), null));
         log.info("Creating tenant: {}", tenant.getId());

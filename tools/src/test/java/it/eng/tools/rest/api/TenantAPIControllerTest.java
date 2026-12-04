@@ -163,6 +163,23 @@ class TenantAPIControllerTest {
     }
 
     @Test
+    @DisplayName("Create tenant treats a blank participantId as omitted")
+    void createTenant_blankParticipantId_isResolvedByService() {
+        TenantCreateRequest request = TenantCreateRequest.Builder.newInstance()
+                .id(TENANT_ID)
+                .name("EngineeringA")
+                .participantId("  ")
+                .build();
+        when(tenantService.resolveParticipantId(TENANT_ID, null)).thenReturn("did:web:host:" + TENANT_ID);
+        when(tenantService.saveTenant(any(Tenant.class), any(TenantBucketCredentialsRequest.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ResponseEntity<GenericApiResponse<Tenant>> response = controller.createTenant(request);
+
+        assertEquals("did:web:host:" + TENANT_ID, response.getBody().getData().getParticipantId());
+    }
+
+    @Test
     @DisplayName("Enable tenant returns updated tenant")
     void enableTenant_success() {
         Tenant tenant = buildTenant();
