@@ -9,6 +9,12 @@ import java.util.BitSet;
 /**
  * Data model for a cached status list credential.
  * Contains the parsed credential payload, decoded bit array, and fetch timestamp.
+ *
+ * <p>This is an in-memory cache only (never persisted to MongoDB) of a status list
+ * credential fetched from another, possibly remote, issuer's public status-list
+ * endpoint. It intentionally carries no {@code participantContextId}: the cached
+ * document is a copy of a different participant's own public artifact, not a record
+ * owned by this connector's participant context, so there is nothing to scope it by.
  */
 @Getter
 public class CachedStatusList {

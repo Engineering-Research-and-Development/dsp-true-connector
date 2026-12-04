@@ -36,6 +36,9 @@ public class ConsentRecord implements Serializable {
     private String id;
 
     @NotNull
+    private String participantContextId;
+
+    @NotNull
     private String holderDid;
 
     @NotNull
@@ -73,6 +76,17 @@ public class ConsentRecord implements Serializable {
 
         public Builder id(String id) {
             rec.id = id;
+            return this;
+        }
+
+        /**
+         * Sets the participant that owns the consent.
+         *
+         * @param participantContextId the participant context ID
+         * @return this builder
+         */
+        public Builder participantContextId(String participantContextId) {
+            rec.participantContextId = participantContextId;
             return this;
         }
 

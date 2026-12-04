@@ -3,6 +3,7 @@ package it.eng.dcp.common.service;
 import com.nimbusds.jose.jwk.Curve;
 import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.config.DidDocumentConfig;
+import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.X509v3CertificateBuilder;
@@ -138,7 +139,7 @@ class KeyServiceTest {
 
         assertNotNull(alias);
         assertTrue(alias.startsWith("dsptrueconnector-"));
-        verify(keyMetadataService).saveNewKeyMetadata(alias);
+        verify(keyMetadataService).saveNewKeyMetadata(ParticipantContext.DEFAULT_ID, alias);
         verify(keyServiceSpy).invalidateAllCache();
 
         // Verify KEY_ROTATED audit event is published via the convenience overload

@@ -29,8 +29,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @Slf4j
 class DcpCompleteFlowTestE2E extends DcpTestEnvironment {
 
-    private static final String W3C_DID_ENDPOINT = "/.well-known/did.json";
-    private static final String HOLDER_LEGACY_ENDPOINT = "/holder/did.json";
+    private static final String ISSUER_DID_ENDPOINT = "/issuer/did.json";
+    private static final String HOLDER_DID_ENDPOINT = "/holder/did.json";
     private static final String DID_WEB_METHOD = "did:web:";
 
     /**
@@ -84,7 +84,7 @@ class DcpCompleteFlowTestE2E extends DcpTestEnvironment {
      * @return the validated Issuer DID document
      */
     private DidDocument fetchAndValidateIssuerDid() {
-        var didDocument = fetchDidDocument(getIssuerClient(), W3C_DID_ENDPOINT, "Issuer");
+        var didDocument = fetchDidDocument(getIssuerClient(), ISSUER_DID_ENDPOINT, "Issuer");
         validateDidDocument(didDocument, "Issuer");
         logDidDocument(didDocument, "Issuer");
         return didDocument;
@@ -96,7 +96,7 @@ class DcpCompleteFlowTestE2E extends DcpTestEnvironment {
      * @return the validated Holder DID document
      */
     private DidDocument fetchAndValidateHolderDid() {
-        var didDocument = fetchDidDocument(getHolderClient(), HOLDER_LEGACY_ENDPOINT, "Holder");
+        var didDocument = fetchDidDocument(getHolderClient(), HOLDER_DID_ENDPOINT, "Holder");
         validateDidDocument(didDocument, "Holder");
         logDidDocument(didDocument, "Holder");
         return didDocument;
@@ -106,13 +106,13 @@ class DcpCompleteFlowTestE2E extends DcpTestEnvironment {
      * Fetches and validates the Verifier DID document.
      *
      * <p><strong>Note:</strong> Verifier shares the same application context as Holder
-     * (both run on port 8081), so we use the standard W3C endpoint which serves the
-     * holder DID document. In production, verifier would have its own endpoint.
+     * (both run on port 8081), so we use the Holder DID path to fetch the shared document.
+     * In production, verifier would have its own endpoint.
      *
      * @return the validated Verifier DID document
      */
     private DidDocument fetchAndValidateVerifierDid() {
-        var didDocument = fetchDidDocument(getVerifierClient(), W3C_DID_ENDPOINT, "Verifier");
+        var didDocument = fetchDidDocument(getVerifierClient(), HOLDER_DID_ENDPOINT, "Verifier");
         validateDidDocument(didDocument, "Verifier");
         logDidDocument(didDocument, "Verifier");
         return didDocument;

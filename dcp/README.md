@@ -8,6 +8,21 @@ This module implements the Eclipse Decentralized Claims Protocol (DCP) for manag
 - **[ProfileId Guide](doc/PROFILEID_GUIDE.md)** - Understanding the mandatory profileId field and how it's automatically determined
 - **[Quick Start Guide](doc/quick_start.md)** - Fast-track testing with Postman examples
 - **[Credential Examples](doc/credential_message_examples.md)** - Ready-to-use JSON examples
+- **[DID document resolution and serving](doc/did-document-resolution.md)** - `did:web` URL mapping, participant-context selection and Spring endpoint registration
+- **[Credential delivery authorization decision](doc/decisions/D-TEC-015-credential-delivery-token-forwarding.md)** - DCP v1.0.1 token flow, implementation choices, and sequence diagram
+- **[Temporary DID document key publication decision](doc/decisions/D-TEC-016-temporary-did-document-key-publication.md)** - path-mode key publication boundary until per-participant keys land
+- **[Fixed-mode root DID compatibility decision](doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md)** - root alias for fixed path DIDs; path-mode root remains 404
+
+## Modules
+
+| Module | Purpose |
+|---|---|
+| `dcp-common` | Shared models, services and the participant context SPI (`it.eng.dcp.common.participant`) |
+| `dcp-holder` | Credential Service: stores credentials and creates presentations |
+| `dcp-verifier` | Verifier: requests and validates presentations |
+| `dcp-issuer` | Issuer Service: credential issuance, status lists and key management |
+| [`dcp-spi-testkit`](dcp-spi-testkit/README.md) | Abstract JUnit 5 contract tests for the participant context SPI; a host subclasses them to prove its implementation isolates participants |
+| `dcp-e2e-tests` | End-to-end tests of the Holder, Verifier and Issuer flows |
 
 ## Overview
 

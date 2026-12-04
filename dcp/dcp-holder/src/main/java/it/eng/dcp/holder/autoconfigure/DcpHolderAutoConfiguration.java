@@ -2,10 +2,13 @@ package it.eng.dcp.holder.autoconfigure;
 
 import it.eng.dcp.common.audit.DcpAuditProperties;
 import it.eng.dcp.common.config.DcpProperties;
+import it.eng.dcp.common.config.ParticipantContextConfiguration;
 import it.eng.dcp.holder.config.DCPMongoConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.boot.autoconfigure.AutoConfigurationExcludeFilter;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.annotation.EnableAsync;
@@ -24,11 +27,11 @@ import org.springframework.scheduling.annotation.EnableAsync;
 @ConditionalOnProperty(prefix = "dcp.holder", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties({DcpProperties.class, DcpAuditProperties.class})
 @EnableAsync
-@Import({DCPMongoConfig.class})
-@ComponentScan({
+@Import({DCPMongoConfig.class, ParticipantContextConfiguration.class})
+@ComponentScan(basePackages = {
     "it.eng.dcp.holder",
     "it.eng.dcp.common"
-})
+}, excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class))
 public class DcpHolderAutoConfiguration {
 
 }

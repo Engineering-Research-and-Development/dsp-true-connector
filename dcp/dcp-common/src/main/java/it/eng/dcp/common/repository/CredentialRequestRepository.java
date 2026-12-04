@@ -1,31 +1,31 @@
 package it.eng.dcp.common.repository;
 
 import it.eng.dcp.common.model.CredentialRequest;
-import org.springframework.data.mongodb.repository.MongoRepository;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.repository.Repository;
 
 import java.util.Optional;
 
 /**
  * Repository for managing CredentialRequest entities in MongoDB.
  */
-@Repository
-public interface CredentialRequestRepository extends MongoRepository<CredentialRequest, String> {
+public interface CredentialRequestRepository extends Repository<CredentialRequest, String>, CredentialRequestWriter {
 
     /**
-     * Find a credential request by issuer PID.
+     * Finds an issuer request within one participant context.
      *
-     * @param issuerPid The issuer PID to search for
-     * @return Optional containing the credential request if found
+     * @param participantContextId the participant context ID
+     * @param issuerPid the issuer PID
+     * @return the request if present
      */
-    Optional<CredentialRequest> findByIssuerPid(String issuerPid);
+    Optional<CredentialRequest> findByParticipantContextIdAndIssuerPid(String participantContextId, String issuerPid);
 
     /**
-     * Find a credential request by holder PID.
+     * Finds a holder request within one participant context.
      *
-     * @param holderPid The holder PID to search for
-     * @return Optional containing the credential request if found
+     * @param participantContextId the participant context ID
+     * @param holderPid the holder PID
+     * @return the request if present
      */
-    Optional<CredentialRequest> findByHolderPid(String holderPid);
+    Optional<CredentialRequest> findByParticipantContextIdAndHolderPid(String participantContextId, String holderPid);
 }
 

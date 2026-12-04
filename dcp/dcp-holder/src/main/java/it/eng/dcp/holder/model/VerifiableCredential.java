@@ -1,6 +1,7 @@
 package it.eng.dcp.holder.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
@@ -43,6 +44,10 @@ public class VerifiableCredential implements Serializable {
 
     @Id
     private String id;
+
+    @JsonIgnore
+    @NotNull
+    private String participantContextId;
 
     @Indexed
     @NotNull
@@ -112,6 +117,17 @@ public class VerifiableCredential implements Serializable {
 
         public Builder id(String id) {
             vc.id = id;
+            return this;
+        }
+
+        /**
+         * Sets the participant that owns this credential.
+         *
+         * @param participantContextId the participant context ID
+         * @return this builder
+         */
+        public Builder participantContextId(String participantContextId) {
+            vc.participantContextId = participantContextId;
             return this;
         }
 
