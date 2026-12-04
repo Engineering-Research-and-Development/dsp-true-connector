@@ -193,7 +193,7 @@ Suggested slices: (1) crypto/identity: A2, A1; (2) issuance: A9, A3, A4, A10; (3
 
 ## 3. Phase B – Multitenancy
 
-- **Model:** tenant DID = `Tenant.participantId` (D4), e.g. `did:web:host:tenantA`; DID document served at `/{tenantId}/did.json` (and `/{tenantId}/.well-known/did.json` if needed), Phase A2 path resolution is the prerequisite.
+- **Model:** tenant DID = `Tenant.participantId` (D4), e.g. `did:web:host:tenantA`; DID document served at `/{participantContextId}/did.json` (and `/{participantContextId}/.well-known/did.json` if needed), Phase A2 path resolution is the prerequisite.
 - **Dependency:** dcp modules must not reach into `connector`; introduce a small SPI in `dcp-common` (`DcpTenantContext { Optional<String> currentTenantId(); String didFor(tenantId); }`) implemented in `connector` using `TenantContextHolder`/`TenantService`. ADR required (AGENTS.md: architecturally significant) via `decisions` skill.
 - **Routes:** `/{tenantId}/dcp/**`, `/{tenantId}/issuer/**`; security chain matcher extended (`/*/dcp/**`, `/*/issuer/**`); tenant resolved via `TenantAwareProtocolController.resolveTenant`; disabled tenant ⇒ 404.
 - **Data:** add `tenantId` (indexed, non-null) to `VerifiableCredential`, `CredentialRequest`, `CredentialStatusRecord`, `StatusList`, `DcpAuditEvent`; `KeyMetadata` per tenant (separate alias/keystore entry per tenant, kid per tenant). All repositories add tenant-scoped finders; no `findAll()`. Follow D-TEC-006 (DBRef tenant mitigation) and D-TEC-005 (programmatic indexes). **All 12 `initial_data*.json` seed files updated together** for any seeded model changed.

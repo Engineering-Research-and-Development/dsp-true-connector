@@ -1198,7 +1198,7 @@ class DidUrlConverterTest {
             @DisplayName("Converts DID with single path segment to DID document URL (user provided example)")
             void convertsDidWithSinglePathSegmentToDidDocumentUrl() {
                 String did = "did:web:localhost%3A8083:issuer";
-                String expected = "https://localhost:8083/issuer/.well-known/did.json";
+                String expected = "https://localhost:8083/issuer/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1209,7 +1209,7 @@ class DidUrlConverterTest {
             @DisplayName("Converts DID with single path segment (no port) to DID document URL")
             void convertsDidWithSinglePathNoPortToDidDocumentUrl() {
                 String did = "did:web:example.com:issuer";
-                String expected = "https://example.com/issuer/.well-known/did.json";
+                String expected = "https://example.com/issuer/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1220,7 +1220,7 @@ class DidUrlConverterTest {
             @DisplayName("Converts DID with multiple path segments to DID document URL")
             void convertsDidWithMultiplePathSegmentsToDidDocumentUrl() {
                 String did = "did:web:example.com:path:to:did";
-                String expected = "https://example.com/path/to/did/.well-known/did.json";
+                String expected = "https://example.com/path/to/did/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1231,7 +1231,7 @@ class DidUrlConverterTest {
             @DisplayName("Converts DID with port and multiple path segments to DID document URL")
             void convertsDidWithPortAndMultiplePathSegmentsToDidDocumentUrl() {
                 String did = "did:web:localhost%3A8083:api:v1:issuer";
-                String expected = "https://localhost:8083/api/v1/issuer/.well-known/did.json";
+                String expected = "https://localhost:8083/api/v1/issuer/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1242,7 +1242,7 @@ class DidUrlConverterTest {
             @DisplayName("Converts DID with decoded port and path segment to DID document URL")
             void convertsDidWithDecodedPortAndPathToDidDocumentUrl() {
                 String did = "did:web:localhost:8083:holder";
-                String expected = "https://localhost:8083/holder/.well-known/did.json";
+                String expected = "https://localhost:8083/holder/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1253,7 +1253,7 @@ class DidUrlConverterTest {
             @DisplayName("Converts DID with path to HTTP DID document URL when SSL disabled")
             void convertsDidWithPathToHttpDidDocumentUrl() {
                 String did = "did:web:localhost%3A8083:issuer";
-                String expected = "http://localhost:8083/issuer/.well-known/did.json";
+                String expected = "http://localhost:8083/issuer/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did, false);
 
@@ -1264,7 +1264,7 @@ class DidUrlConverterTest {
             @DisplayName("Converts DID with deep path structure to DID document URL")
             void convertsDidWithDeepPathStructureToDidDocumentUrl() {
                 String did = "did:web:example.com:department:security:identity:issuer";
-                String expected = "https://example.com/department/security/identity/issuer/.well-known/did.json";
+                String expected = "https://example.com/department/security/identity/issuer/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1346,7 +1346,7 @@ class DidUrlConverterTest {
             @DisplayName("Development issuer DID resolution with port")
             void developmentIssuerDidResolution() {
                 String did = "did:web:localhost%3A8083:issuer";
-                String expected = "https://localhost:8083/issuer/.well-known/did.json";
+                String expected = "https://localhost:8083/issuer/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1357,7 +1357,7 @@ class DidUrlConverterTest {
             @DisplayName("Holder DID resolution in test environment")
             void holderDidResolutionInTestEnvironment() {
                 String did = "did:web:localhost%3A8081:holder";
-                String expected = "https://localhost:8081/holder/.well-known/did.json";
+                String expected = "https://localhost:8081/holder/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1379,7 +1379,7 @@ class DidUrlConverterTest {
             @DisplayName("Multi-tenant issuer DID resolution with path")
             void multiTenantIssuerDidResolution() {
                 String did = "did:web:issuer.example.com:tenants:tenant123";
-                String expected = "https://issuer.example.com/tenants/tenant123/.well-known/did.json";
+                String expected = "https://issuer.example.com/tenants/tenant123/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1390,7 +1390,7 @@ class DidUrlConverterTest {
             @DisplayName("Docker compose localhost scenario with HTTP")
             void dockerComposeLocalhostScenario() {
                 String did = "did:web:localhost:8083:issuer";
-                String expected = "http://localhost:8083/issuer/.well-known/did.json";
+                String expected = "http://localhost:8083/issuer/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did, false);
 
@@ -1417,7 +1417,7 @@ class DidUrlConverterTest {
             @DisplayName("W3C example: domain with path")
             void w3cExampleDomainWithPath() {
                 String did = "did:web:w3c-ccg.github.io:user:alice";
-                String expected = "https://w3c-ccg.github.io/user/alice/.well-known/did.json";
+                String expected = "https://w3c-ccg.github.io/user/alice/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1439,7 +1439,7 @@ class DidUrlConverterTest {
             @DisplayName("W3C example: domain with port and path")
             void w3cExampleDomainWithPortAndPath() {
                 String did = "did:web:example.com%3A3000:user:alice";
-                String expected = "https://example.com:3000/user/alice/.well-known/did.json";
+                String expected = "https://example.com:3000/user/alice/did.json";
 
                 String result = DidUrlConverter.convertDidToDidDocumentUrl(did);
 
@@ -1483,7 +1483,7 @@ class DidUrlConverterTest {
             String didDocumentUrl = DidUrlConverter.convertDidToDidDocumentUrl(did, true);
 
             assertEquals("https://localhost:8083/issuer", baseUrl);
-            assertEquals("https://localhost:8083/issuer/.well-known/did.json", didDocumentUrl);
+            assertEquals("https://localhost:8083/issuer/did.json", didDocumentUrl);
             assertNotEquals(baseUrl, didDocumentUrl);
         }
     }

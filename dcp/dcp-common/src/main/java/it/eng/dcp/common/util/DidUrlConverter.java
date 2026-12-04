@@ -266,9 +266,9 @@ public class DidUrlConverter {
     /**
      * Converts a DID:web to the URL where its DID document can be resolved.
      *
-     * <p>According to the W3C DID:web method specification, DID documents are served at
-     * {@code /.well-known/did.json} relative to the base URL. Path segments in the DID
-     * are converted to URL path segments before appending the well-known location.
+     * <p>According to the W3C DID:web method specification, a DID without path segments is served at
+     * {@code /.well-known/did.json}; a DID with path segments is served at
+     * {@code /<path segments>/did.json}.
      *
      * <p>Examples:
      * <pre>
@@ -276,10 +276,10 @@ public class DidUrlConverter {
      *   → "https://example.com/.well-known/did.json"
      *
      * convertDidToDidDocumentUrl("did:web:localhost%3A8083:issuer")
-     *   → "https://localhost:8083/issuer/.well-known/did.json"
+     *   → "https://localhost:8083/issuer/did.json"
      *
      * convertDidToDidDocumentUrl("did:web:example.com:path:to:did")
-     *   → "https://example.com/path/to/did/.well-known/did.json"
+     *   → "https://example.com/path/to/did/did.json"
      * </pre>
      *
      * @param did The DID:web identifier
@@ -293,9 +293,9 @@ public class DidUrlConverter {
     /**
      * Converts a DID:web to the URL where its DID document can be resolved.
      *
-     * <p>According to the W3C DID:web method specification, DID documents are served at
-     * {@code /.well-known/did.json} relative to the base URL. Path segments in the DID
-     * are converted to URL path segments before appending the well-known location.
+     * <p>According to the W3C DID:web method specification, a DID without path segments is served at
+     * {@code /.well-known/did.json}; a DID with path segments is served at
+     * {@code /<path segments>/did.json}.
      *
      * <p>Examples:
      * <pre>
@@ -303,10 +303,10 @@ public class DidUrlConverter {
      *   → "https://example.com/.well-known/did.json"
      *
      * convertDidToDidDocumentUrl("did:web:localhost%3A8083:issuer", false)
-     *   → "http://localhost:8083/issuer/.well-known/did.json"
+     *   → "http://localhost:8083/issuer/did.json"
      *
      * convertDidToDidDocumentUrl("did:web:example.com:path:to:did", true)
-     *   → "https://example.com/path/to/did/.well-known/did.json"
+     *   → "https://example.com/path/to/did/did.json"
      * </pre>
      *
      * @param did The DID:web identifier
@@ -343,15 +343,15 @@ public class DidUrlConverter {
         String protocol = sslEnabled ? "https://" : "http://";
         StringBuilder url = new StringBuilder(protocol).append(hostAndPort);
 
-        // Add path segments
+        // A path DID uses did.json below its complete path; a host-only DID uses the well-known location.
         if (segments.length > pathStartIdx) {
             for (int i = pathStartIdx; i < segments.length; i++) {
                 url.append("/").append(segments[i]);
             }
+            url.append("/did.json");
+        } else {
+            url.append("/.well-known/did.json");
         }
-
-        // Append the well-known DID document location
-        url.append("/.well-known/did.json");
 
         String result = url.toString();
         log.debug("Converted DID '{}' to DID document URL '{}'", did, result);

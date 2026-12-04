@@ -37,6 +37,12 @@ class ParticipantContextResolverTest {
     }
 
     @Test
+    @DisplayName("path resolver resolves participant DID document routes")
+    void pathResolvesParticipantDidDocument() {
+        assertEquals(Optional.of("tenant1"), path.resolve(request("/tenant1/did.json")));
+    }
+
+    @Test
     @DisplayName("path resolver ignores the servlet context path")
     void pathResolverStripsContextPath() {
         MockHttpServletRequest request = request("/app/tenant1/dcp/credentials");
@@ -50,8 +56,10 @@ class ParticipantContextResolverTest {
     void pathUnscopedIsEmpty() {
         assertEquals(Optional.empty(), path.resolve(request("/dcp/presentations/query")));
         assertEquals(Optional.empty(), path.resolve(request("/issuer/credentials")));
+        assertEquals(Optional.empty(), path.resolve(request("/.well-known/did.json")));
         assertEquals(Optional.empty(), path.resolve(request("/")));
         assertEquals(Optional.empty(), path.resolve(request("/tenant1/other/thing")));
+        assertEquals(Optional.empty(), path.resolve(request("/tenant1/did.json/extra")));
     }
 
     @Test

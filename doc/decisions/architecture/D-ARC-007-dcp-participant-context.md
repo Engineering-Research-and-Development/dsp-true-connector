@@ -84,8 +84,10 @@ modes share one code path and one data layout.
   participant context ID and the identity are separate.
 - Each participant's DID document is served at the URL its DID implies under the `did:web` method:
   `/.well-known/did.json` for a DID without a path, `/<p1>/<p2>/did.json` for
-  `did:web:<host>:<p1>:<p2>`. In multi-participant mode every participant DID has a path and the root
-  `/.well-known/did.json` returns 404; it never falls back to any participant.
+  `did:web:<host>:<p1>:<p2>`. In multi-participant path mode every participant DID has a path and the root
+  `/.well-known/did.json` returns 404; it never falls back to any participant. Fixed mode may additionally serve
+  the root as a compatibility alias for a path DID when legacy endpoints are enabled; this does not change the
+  canonical DID-derived path (D-TEC-017).
 - DID documents advertise the participant's own prefixed `CredentialService` and `IssuerService`
   endpoints, over HTTPS; only the dev-only `dcp.allow-insecure-http=true` (#420) allows `http`.
 - The DID resolver keeps the DID path when it converts a `did:web` DID to a URL.
@@ -247,6 +249,6 @@ before it becomes the default.
   contract tests.
 
 ## Related
-- Decisions: [D-ARC-001](D-ARC-001-multi-module-maven-structure.md), [D-ARC-004](D-ARC-004-trusted-issuers-from-config-and-tenant-registry.md), [D-ARC-005](D-ARC-005-internal-call-zone-with-in-memory-key.md), [D-ARC-006](D-ARC-006-per-realm-role-allow-list-and-per-tenant-realm-credentials.md), [D-TEC-001](../technical/D-TEC-001-mongodb-persistence.md), [D-TEC-005](../technical/D-TEC-005-programmatic-startup-indexes.md). D-ARC-008 (endpoint zone security, #440) is the companion decision.
+- Decisions: [D-ARC-001](D-ARC-001-multi-module-maven-structure.md), [D-ARC-004](D-ARC-004-trusted-issuers-from-config-and-tenant-registry.md), [D-ARC-005](D-ARC-005-internal-call-zone-with-in-memory-key.md), [D-ARC-006](D-ARC-006-per-realm-role-allow-list-and-per-tenant-realm-credentials.md), [D-TEC-001](../technical/D-TEC-001-mongodb-persistence.md), [D-TEC-005](../technical/D-TEC-005-programmatic-startup-indexes.md), [D-TEC-016](../../../dcp/doc/decisions/D-TEC-016-temporary-did-document-key-publication.md), [D-TEC-017](../../../dcp/doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md). D-ARC-008 (endpoint zone security, #440) is the companion decision.
 - Docs: [SPEC_DCP_PARTICIPANT_CONTEXT_AND_ZONE_SECURITY.md](../../../dcp/doc/SPEC_DCP_PARTICIPANT_CONTEXT_AND_ZONE_SECURITY.md), [DCP_SPEC_GAPS.md](../../../dcp/doc/DCP_SPEC_GAPS.md#multitenancy-implementation-gaps), [multi-tenant-technical.md](../../multi-tenant-technical.md), [glossary](../../glossary.md#participant-context)
 - Tickets: #423 (this decision), #439 (spec), #397 (roadmap), #441, #442, #443, #444, #448, #424–#428

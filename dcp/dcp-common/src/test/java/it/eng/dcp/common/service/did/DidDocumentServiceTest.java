@@ -73,6 +73,21 @@ class DidDocumentServiceTest {
     }
 
     @Test
+    @DisplayName("qualifies a shared public key with the participant DID")
+    void provideDidDocumentQualifiesPublicKeyWithParticipantDid() {
+        ParticipantContext tenant = new ParticipantContext("tenant-a", "did:web:example.com:tenant-a",
+                new SigningKeyReference("eckey.p12", "alias"), List.of(), Map.of(), null, ParticipantState.ENABLED);
+        when(keyProvider.publishedKeys(tenant)).thenReturn(List.of(new PublishedKey("shared-kid",
+                Map.of("kty", "EC", "kid", DID + "#shared-kid"), true)));
+
+        DidDocument doc = didDocumentService.provideDidDocument(tenant);
+
+        assertEquals(tenant.did() + "#shared-kid", doc.getVerificationMethods().get(0).getId());
+        assertEquals(tenant.did() + "#shared-kid",
+                doc.getVerificationMethods().get(0).getPublicKeyJwk().get("kid"));
+    }
+
+    @Test
     @DisplayName("provideDidDocument also publishes keys retired within the grace period")
     void provideDidDocument_publishesRetiredKeys() {
         ParticipantContext participant = participant(

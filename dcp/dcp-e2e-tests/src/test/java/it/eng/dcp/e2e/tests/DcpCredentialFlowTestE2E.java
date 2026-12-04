@@ -54,7 +54,7 @@ class DcpCredentialFlowTestE2E extends DcpTestEnvironment {
         // Step 1: Discover Issuer DID Document
         log.info("\n--- Step 1: Discover Issuer DID Document ---");
         ResponseEntity<DidDocument> issuerDidResponse = getIssuerClient().getForEntity(
-            "/.well-known/did.json",
+            "/issuer/did.json",
             DidDocument.class
         );
 
@@ -97,7 +97,7 @@ class DcpCredentialFlowTestE2E extends DcpTestEnvironment {
         // Note: Holder and Verifier share the same application context, so they serve the same DID
         log.info("\n--- Step 3: Discover Verifier DID Document ---");
         ResponseEntity<DidDocument> verifierDidResponse = getVerifierClient().getForEntity(
-            "/.well-known/did.json",
+            "/holder/did.json",
             DidDocument.class
         );
 
@@ -210,9 +210,9 @@ class DcpCredentialFlowTestE2E extends DcpTestEnvironment {
         log.info("═══════════════════════════════════════════════");
 
         // Fetch all DID documents
-        DidDocument issuerDid = getIssuerClient().getForEntity("/.well-known/did.json", DidDocument.class).getBody();
+        DidDocument issuerDid = getIssuerClient().getForEntity("/issuer/did.json", DidDocument.class).getBody();
         DidDocument holderDid = getHolderClient().getForEntity("/holder/did.json", DidDocument.class).getBody();
-        DidDocument verifierDid = getVerifierClient().getForEntity("/.well-known/did.json", DidDocument.class).getBody();
+        DidDocument verifierDid = getVerifierClient().getForEntity("/holder/did.json", DidDocument.class).getBody();
 
         // Validate Issuer verification methods
         log.info("\n--- Validating Issuer Verification Methods ---");

@@ -25,7 +25,8 @@ The `dcp-common` library contains:
 
 ### Utilities
 
-- **DidUrlConverter**: Utility for converting URLs to DID:web identifiers and extracting base URLs
+- **DidUrlConverter**: Converts URLs and `did:web` identifiers, including complete DID document URLs
+- **DidPathResolver**: Maps DID path segments to canonical and compatibility endpoint paths
 
 ### Participant context
 
@@ -35,7 +36,7 @@ A DCP host serves one or more participants. `it.eng.dcp.common.participant` defi
 |---|---|---|
 | `ParticipantContext` | Immutable record: ID, DID, signing key reference, advertised service entries, trusted issuers, issuer metadata configuration and state (`ENABLED`/`DISABLED`). | - |
 | `ParticipantContextProvider` | `find(id)` returns the context (also a disabled one, which reports `DISABLED`) or empty for an unknown ID; `findEnabled(id)` never returns a disabled participant. | `SingleParticipantContextProvider`: one participant, ID `default`, built from the `dcp.*` properties. |
-| `ParticipantContextResolver` | Determines the participant ID of an HTTP request. | `FixedParticipantContextResolver` (`dcp.participant.resolver=fixed`). `PathParticipantContextResolver` (`path`) takes the first path segment before a DCP base path; an unscoped request and a reserved ID resolve to empty. |
+| `ParticipantContextResolver` | Determines the participant context ID of an HTTP request. | `FixedParticipantContextResolver` (`dcp.participant.resolver=fixed`). `PathParticipantContextResolver` (`path`) resolves the first path segment before a DCP base path or `/<participantContextId>/did.json`; an unscoped request and a reserved ID resolve to empty. |
 | `ParticipantKeyProvider` | `activeSigningKey`, `publishedKeys` (active key plus keys retired within `dcp.key-grace-period`) and `rotate`. Signing, DID document generation and key rotation always go through it. | `DefaultParticipantKeyProvider`, wrapping `KeyService` and `KeyMetadataService`. |
 | `ParticipantAdminAuthorization` | Asks the host whether an administration principal may act on a participant. | Allows any administration principal on the single participant. |
 
@@ -43,7 +44,11 @@ A DCP host serves one or more participants. `it.eng.dcp.common.participant` defi
 
 Controllers use `RequestParticipantContext` at the edge: `require(request)` resolves the usable participant for protocol routes and throws `ParticipantNotFoundException` (`404`, before any token validation) for an unscoped, unknown or disabled participant; `requireForAdmin(request, principal)` additionally asks `ParticipantAdminAuthorization` and throws `ParticipantForbiddenException` (`403`). Asynchronous work receives the `ParticipantContext` as a parameter.
 
-The path resolver never resolves the IDs in `dcp.participant.reserved-ids` (`internal`, `api`, `actuator`, `.well-known` and the DSP protocol prefixes) or the configured base paths. Serving DID documents at their DID path is not part of this SPI (#424).
+The path resolver never resolves the IDs in `dcp.participant.reserved-ids` (`internal`, `api`, `actuator`, `.well-known` and the DSP protocol prefixes) or the configured base paths. See [DID document resolution and serving](../doc/did-document-resolution.md) for path mapping and endpoint registration details.
+
+Until #427 adds per-participant keys, path-mode DID documents temporarily publish the configured public key when a participant references the same keystore and alias. The default provider does not allow tenant signing or rotation with that key; see [D-TEC-016](../doc/decisions/D-TEC-016-temporary-did-document-key-publication.md).
+
+In fixed mode, `/.well-known/did.json` remains a compatibility alias for a DID with a path when `dcp.enable-legacy-endpoints=true`. Path mode always returns 404 for the unscoped root; see [D-TEC-017](../doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md).
 
 ### Self-Issued ID Token validation
 
@@ -107,6 +112,7 @@ it.eng.dcp.common
 │   ├── ServiceEntry.java
 │   └── VerificationMethod.java
 └── util/           # Utility classes
+    ├── DidPathResolver.java
     └── DidUrlConverter.java
 ```
 

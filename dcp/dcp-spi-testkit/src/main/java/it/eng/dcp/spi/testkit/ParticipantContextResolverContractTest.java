@@ -36,13 +36,13 @@ public abstract class ParticipantContextResolverContractTest {
 
     /**
      * Builds a request the way a client addresses the given participant, for example
-     * {@code /<participantId>/dcp/presentations/query} for a path-based resolver. For a resolver that
+     * {@code /<participantContextId>/dcp/presentations/query} for a path-based resolver. For a resolver that
      * ignores the request, any request will do.
      *
-     * @param participantId the participant, or a reserved ID
+     * @param participantContextId the participant context, or a reserved ID
      * @return the request
      */
-    protected abstract HttpServletRequest requestFor(String participantId);
+    protected abstract HttpServletRequest requestFor(String participantContextId);
 
     /**
      * Builds a request that addresses no participant, for example {@code /dcp/presentations/query}.
