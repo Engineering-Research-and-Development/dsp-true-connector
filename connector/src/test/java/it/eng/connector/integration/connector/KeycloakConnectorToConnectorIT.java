@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.connector;
 
+import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.eng.tools.auth.ConnectorCredentialProvider;
 import it.eng.tools.auth.M2mTokenCache;

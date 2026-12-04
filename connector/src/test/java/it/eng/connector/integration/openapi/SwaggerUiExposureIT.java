@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.openapi;
 
+import it.eng.connector.integration.BaseIntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import it.eng.catalog.serializer.CatalogSerializer;
 import it.eng.catalog.util.CatalogMockObjectUtil;

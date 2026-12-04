@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.auth;
 
+import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;

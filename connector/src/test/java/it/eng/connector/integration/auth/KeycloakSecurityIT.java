@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.auth;
 
+import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import it.eng.catalog.model.Catalog;
 import it.eng.catalog.model.Dataset;
 import it.eng.catalog.repository.CatalogRepository;

@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.auth;
 
+import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JOSEException;

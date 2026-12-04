@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.dcp;
 
+import it.eng.connector.integration.BaseIntegrationTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

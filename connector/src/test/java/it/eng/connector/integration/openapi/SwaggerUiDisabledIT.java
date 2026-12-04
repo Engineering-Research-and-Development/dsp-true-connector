@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.openapi;
 
+import it.eng.connector.integration.BaseIntegrationTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

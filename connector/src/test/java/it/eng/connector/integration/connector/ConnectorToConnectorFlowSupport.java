@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.connector;
 
+import it.eng.connector.integration.BaseIntegrationTest;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.exceptions.JWTDecodeException;
 import com.auth0.jwt.interfaces.DecodedJWT;
@@ -530,8 +531,8 @@ abstract class ConnectorToConnectorFlowSupport {
         Map<String, String> properties = new HashMap<>(modeProperties);
         properties.put("server.port", String.valueOf(port));
         properties.put("spring.application.name", "c2c-" + name);
-        properties.put("spring.data.mongodb.host", BaseIntegrationTest.mongoDBContainer.getHost());
-        properties.put("spring.data.mongodb.port", String.valueOf(BaseIntegrationTest.mongoDBContainer.getFirstMappedPort()));
+        properties.put("spring.data.mongodb.host", BaseIntegrationTest.mongoHost());
+        properties.put("spring.data.mongodb.port", String.valueOf(BaseIntegrationTest.mongoPort()));
         properties.put("spring.data.mongodb.database", database);
         properties.put("application.baseURL", "http://localhost:" + port);
         properties.put("application.automatic.negotiation", "true");

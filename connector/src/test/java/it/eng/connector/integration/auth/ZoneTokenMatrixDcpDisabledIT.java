@@ -1,4 +1,4 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.auth;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

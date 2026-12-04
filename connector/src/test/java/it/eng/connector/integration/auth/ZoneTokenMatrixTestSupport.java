@@ -1,6 +1,7 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.auth;
 
 import com.nimbusds.jwt.JWTClaimsSet;
+import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
 import it.eng.dcp.common.security.DcpCaller;

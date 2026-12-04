@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.multitenant;
 
+import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.eng.catalog.model.Catalog;
 import it.eng.catalog.model.DataService;

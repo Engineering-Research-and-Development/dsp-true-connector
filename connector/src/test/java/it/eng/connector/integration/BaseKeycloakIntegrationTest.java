@@ -199,7 +199,7 @@ public abstract class BaseKeycloakIntegrationTest extends BaseIntegrationTest {
      *
      * @return the Keycloak base URL
      */
-    protected static String keycloakBaseUrl() {
+    public static String keycloakBaseUrl() {
         String authServerUrl = KEYCLOAK_CONTAINER.getAuthServerUrl();
         return authServerUrl.endsWith("/") ? authServerUrl.substring(0, authServerUrl.length() - 1) : authServerUrl;
     }
@@ -210,7 +210,7 @@ public abstract class BaseKeycloakIntegrationTest extends BaseIntegrationTest {
      * @param realm the realm name
      * @return the realm's issuer URL
      */
-    protected static String realmUrl(String realm) {
+    public static String realmUrl(String realm) {
         return keycloakBaseUrl() + "/realms/" + realm;
     }
 
