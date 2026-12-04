@@ -28,7 +28,7 @@ development when server TLS is disabled.
 `tools.CredentialUtils` resolves the audience DID from a remote service URL when creating an outbound
 Self-Issued ID Token. In fixed mode it fetches the host's root well-known document; the fixed-mode compatibility
 alias above keeps that lookup working when the remote configured DID has a path. In path mode it fetches
-`/<participantId>/did.json` for a non-reserved first target path segment, or the remote host's root well-known
+`/<participantContextId>/did.json` for a non-reserved first target path segment, or the remote host's root well-known
 document when there is no participant path. A failed participant-document lookup does not fall back to the root.
 This remote lookup does not change the local rule that a path-mode connector's own root endpoint returns 404. The
 resolved DID document's `id` becomes the token audience.
@@ -45,7 +45,7 @@ the HTTP boundary and passes it to the service.
   path. When `dcp.enable-legacy-endpoints=true`, `/.well-known/did.json` is also retained as a compatibility alias
   for a path DID. A path-scoped `/<path>/.well-known/did.json` compatibility route is registered when automatic path
   registration is enabled; the last-segment alias is controlled by the same legacy setting.
-- With the `path` resolver, the connector serves each tenant at `/<participantId>/did.json`. The participant ID
+- With the `path` resolver, the connector serves each tenant at `/<participantContextId>/did.json`. The participant context ID
   is resolved to an enabled context for each request. An unknown or disabled participant returns 404. The
   unscoped `/.well-known/did.json` route also returns 404; it never falls back to a tenant. The path route is
   registered when `dcp.auto-register-path-endpoints=true`.
@@ -65,8 +65,8 @@ setting controls the root and last-segment aliases.
 In path mode, the application registers one participant-path handler, not one Spring mapping per tenant. The
 handler resolves the participant context from the request on every call, so adding, disabling, or removing a
 tenant does not require restarting the application or refreshing a mapping registry. `PathParticipantContextResolver`
-recognizes `/<participantId>/did.json` as well as `/<participantId>/<dcpBase>/...` and
-`/<participantId>/<issuerBase>/...`. The endpoint is public discovery: it is outside the connector's authenticated
+recognizes `/<participantContextId>/did.json` as well as `/<participantContextId>/<dcpBase>/...` and
+`/<participantContextId>/<issuerBase>/...`. The endpoint is public discovery: it is outside the connector's authenticated
 DCP protocol matcher and currently reaches its permit-all default chain. Hosts that deny unmatched paths must
 explicitly allow the DID-document paths in their public-discovery zone (see D-ARC-008).
 

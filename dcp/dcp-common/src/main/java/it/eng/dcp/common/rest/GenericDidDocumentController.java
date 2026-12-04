@@ -67,7 +67,7 @@ import java.util.List;
 @Slf4j
 public class GenericDidDocumentController implements InitializingBean {
 
-    private static final String PARTICIPANT_DID_DOCUMENT_PATH = "/{participantId}/did.json";
+    private static final String PARTICIPANT_DID_DOCUMENT_PATH = "/{participantContextId}/did.json";
 
     private final DidDocumentService didDocumentService;
     private final DcpProperties dcpProperties;
@@ -122,7 +122,7 @@ public class GenericDidDocumentController implements InitializingBean {
      * Registers DID document endpoints based on the configured participant resolver and DID path.
      * Called during bean initialization (after all properties are set).
      *
-     * <p>Path mode registers one {@code /{participantId}/did.json} handler. Fixed mode registers the exact
+     * <p>Path mode registers one {@code /{participantContextId}/did.json} handler. Fixed mode registers the exact
      * configured DID path and any enabled compatibility routes.
      *
      * @throws Exception if endpoint registration fails

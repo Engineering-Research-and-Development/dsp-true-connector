@@ -36,7 +36,7 @@ A DCP host serves one or more participants. `it.eng.dcp.common.participant` defi
 |---|---|---|
 | `ParticipantContext` | Immutable record: ID, DID, signing key reference, advertised service entries, trusted issuers, issuer metadata configuration and state (`ENABLED`/`DISABLED`). | - |
 | `ParticipantContextProvider` | `find(id)` returns the context (also a disabled one, which reports `DISABLED`) or empty for an unknown ID; `findEnabled(id)` never returns a disabled participant. | `SingleParticipantContextProvider`: one participant, ID `default`, built from the `dcp.*` properties. |
-| `ParticipantContextResolver` | Determines the participant ID of an HTTP request. | `FixedParticipantContextResolver` (`dcp.participant.resolver=fixed`). `PathParticipantContextResolver` (`path`) resolves the first path segment before a DCP base path or `/<participantId>/did.json`; an unscoped request and a reserved ID resolve to empty. |
+| `ParticipantContextResolver` | Determines the participant context ID of an HTTP request. | `FixedParticipantContextResolver` (`dcp.participant.resolver=fixed`). `PathParticipantContextResolver` (`path`) resolves the first path segment before a DCP base path or `/<participantContextId>/did.json`; an unscoped request and a reserved ID resolve to empty. |
 | `ParticipantKeyProvider` | `activeSigningKey`, `publishedKeys` (active key plus keys retired within `dcp.key-grace-period`) and `rotate`. Signing, DID document generation and key rotation always go through it. | `DefaultParticipantKeyProvider`, wrapping `KeyService` and `KeyMetadataService`. |
 | `ParticipantAdminAuthorization` | Asks the host whether an administration principal may act on a participant. | Allows any administration principal on the single participant. |
 

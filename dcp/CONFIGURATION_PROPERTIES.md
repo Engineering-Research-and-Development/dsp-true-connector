@@ -70,7 +70,7 @@ These properties define **who** the connector is in the DCP ecosystem.
 | `dcp.host` | No | `localhost` | Hostname used to build service endpoint URLs in the DID document when `dcp.base-url` is not set. |
 | `dcp.base-url` | No | built from `protocol + host + port` | Explicit base URL for service endpoints (e.g. `https://connector.example.com`). Overrides `dcp.host` and `server.port` for URL construction. |
 | `dcp.allow-insecure-http` | No | `false` | Development switch. By default DCP endpoints must be `https`: the DID resolver fetches DID documents over https, the DID document advertises https endpoints (the application refuses to start with an `http` `dcp.base-url` or `issuer-location`), and clients reject discovered `http` endpoints with `InsecureEndpointException`. When `true`, `http` is accepted (and derived when `server.ssl.enabled=false`) and a startup warning is logged. Never enable it in production. |
-| `dcp.auto-register-path-endpoints` | No | `true` | When `true`, fixed mode registers routes derived from the configured DID and path mode registers one generic `/{participantId}/did.json` route. Fixed mode also registers the prior path-scoped `/{path}/.well-known/did.json` compatibility route. When `false`, no path-based DID routes are registered. |
+| `dcp.auto-register-path-endpoints` | No | `true` | When `true`, fixed mode registers routes derived from the configured DID and path mode registers one generic `/{participantContextId}/did.json` route. Fixed mode also registers the prior path-scoped `/{path}/.well-known/did.json` compatibility route. When `false`, no path-based DID routes are registered. |
 | `dcp.enable-legacy-endpoints` | No | `true` | In fixed mode, retain compatibility aliases: the last-segment alias for a deep-path DID and `/.well-known/did.json` for a DID with a path. Path mode never serves the root document. |
 
 ### DID Format Examples
@@ -374,8 +374,8 @@ With only the properties above a DCP node serves one participant, `default`, wit
 
 | Property | Required | Default | Description |
 |---|---|---|---|
-| `dcp.participant.resolver` | No | `fixed` | `fixed`: every request addresses the single participant. `path`: the participant is the path segment before the DCP base path (`/<participantContextId>/dcp/...`, `/<participantContextId>/issuer/...`); an unscoped request resolves to no participant. |
-| `dcp.participant.id` | No | `default` | ID of the single participant built from the `dcp.*` properties. |
+| `dcp.participant.resolver` | No | `fixed` | `fixed`: every request addresses the single participant. `path`: the participant context ID is the path segment before the DCP base path (`/<participantContextId>/dcp/...`, `/<participantContextId>/issuer/...`) or the DID route (`/<participantContextId>/did.json`); an unscoped request resolves to no participant. |
+| `dcp.participant.id` | No | `default` | ID of the single participant context built from the `dcp.*` properties. |
 | `dcp.participant.reserved-ids` | No | `internal`, `api`, `actuator`, `.well-known`, `connector`, `catalog`, `negotiations`, `transfers`, `consumer` | IDs the path resolver never resolves, because they collide with zone prefixes. The configured base paths are always reserved as well. |
 | `dcp.base-path.dcp` | No | `dcp` | Base path of the Holder / Credential Service endpoints. |
 | `dcp.base-path.issuer` | No | `issuer` | Base path of the Issuer endpoints, including the status lists. |

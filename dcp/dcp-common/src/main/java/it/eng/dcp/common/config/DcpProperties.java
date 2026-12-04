@@ -37,7 +37,7 @@ public class DcpProperties {
     /**
      * Enable automatic path-based DID document endpoint registration.
      * In fixed mode, this registers routes derived from the configured DID path. In path mode, it registers the
-     * generic participant route {@code /{participantId}/did.json}. If false, no path-based DID routes are registered.
+     * generic participant route {@code /{participantContextId}/did.json}. If false, no path-based DID routes are registered.
      * Default: true
      */
     private boolean autoRegisterPathEndpoints = true;
@@ -123,7 +123,7 @@ public class DcpProperties {
         /** Resolver strategy: {@code fixed} (default) or {@code path}. */
         private ParticipantResolver resolver = ParticipantResolver.FIXED;
 
-        /** ID of the single participant built from these properties. */
+        /** ID of the single participant context built from these properties. */
         private String id = ParticipantContext.DEFAULT_ID;
 
         /**

@@ -21,14 +21,14 @@ The connector's existing outbound DCP credential helper, `CredentialUtils`, disc
 origin's `/.well-known/did.json` from a service URL. A service URL does not necessarily include the peer DID path:
 the CI connector DIDs include a role path while their configured service endpoints remain at `/dcp`. Removing the
 fixed-mode root document therefore breaks outbound DCP authentication for those existing deployments. In path
-mode, the participant ID is present in the service URL and the helper can instead fetch `/<participantId>/did.json`.
+mode, the participant context ID is present in the service URL and the helper can instead fetch `/<participantContextId>/did.json`.
 
 ## Decision
 
 In `fixed` mode, when the configured DID has a path, serve the configured single participant from
 `/.well-known/did.json` as a compatibility alias while `dcp.enable-legacy-endpoints=true`. The canonical
 `/<path>/did.json` route remains registered. In `path` mode, the root route always returns 404, regardless of the
-legacy setting; the request must name a participant at `/<participantId>/did.json`.
+legacy setting; the request must name a participant context at `/<participantContextId>/did.json`.
 
 ## Alternatives Considered
 
