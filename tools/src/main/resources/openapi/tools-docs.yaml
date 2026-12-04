@@ -46,7 +46,9 @@ operations:
     summary: Create a tenant
     description: >-
       Create a tenant with a caller-supplied ID containing only letters, digits, or hyphens and
-      a participant ID unique across tenants. Bucket provisioning can be automatic, use an
+      a participant ID unique across tenants. In DCP path mode (dcp.participant.resolver=path) the
+      participant ID is optional and defaults to the tenant DID did:web:<host>:<tenantId>; a different
+      value is rejected. Otherwise the participant ID is required. Bucket provisioning can be automatic, use an
       existing bucket, or persist externally supplied credentials. The tenant must be enabled
       before its tenant-prefixed DSP protocol endpoints accept requests. A supplied realm is
       validated: it must match ^[A-Za-z0-9._-]+$, must not be . or .., master, platform or connector-admin,
@@ -57,7 +59,8 @@ operations:
       "400":
         description: >-
           The request is invalid, including a realm that does not match the allowed pattern or is a
-          reserved name (master, platform, connector-admin).
+          reserved name (master, platform, connector-admin), a missing participant ID outside DCP
+          path mode, or a participant ID that differs from the tenant DID in DCP path mode.
       "409":
         description: The realm is already assigned to another tenant.
   updateTenant:

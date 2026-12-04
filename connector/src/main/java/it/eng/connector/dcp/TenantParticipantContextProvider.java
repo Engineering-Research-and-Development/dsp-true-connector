@@ -56,7 +56,7 @@ public class TenantParticipantContextProvider implements ParticipantContextProvi
 
     private ParticipantContext toParticipantContext(Tenant tenant) {
         String baseUrl = didDocumentConfig.getEffectiveBaseUrl();
-        String did = DidUrlConverter.convertUrlToDid(baseUrl) + ":" + tenant.getId();
+        String did = tenantDid(didDocumentConfig, tenant.getId());
         List<ServiceEntry> serviceEntries = didDocumentConfig.getServiceEntries().stream()
                 .map(entry -> new ServiceEntry(entry.getId(), entry.getType(),
                         serviceEndpoint(baseUrl, tenant.getId(), entry)))
@@ -78,6 +78,17 @@ public class TenantParticipantContextProvider implements ParticipantContextProvi
                 trustedIssuers,
                 new IssuerMetadataConfiguration(issuerLocation),
                 tenant.isEnabled() ? ParticipantState.ENABLED : ParticipantState.DISABLED);
+    }
+
+    /**
+     * Builds the DID of a tenant from the configured DID document base URL.
+     *
+     * @param didDocumentConfig the DCP DID document configuration
+     * @param tenantId the tenant identifier
+     * @return the tenant DID, {@code did:web:<host>:<tenantId>}
+     */
+    public static String tenantDid(DidDocumentConfig didDocumentConfig, String tenantId) {
+        return DidUrlConverter.convertUrlToDid(didDocumentConfig.getEffectiveBaseUrl()) + ":" + tenantId;
     }
 
     private static String serviceEndpoint(String baseUrl,
