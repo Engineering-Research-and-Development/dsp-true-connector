@@ -30,7 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Integration tests of the Issuer filter chains (the default chains of the DCP library) with administration users configured.
  *
  * <p>The administration API ({@code /api/issuer/**}) needs HTTP Basic and {@code DCP_ISSUER_ADMIN};
- * the DCP protocol endpoints, DID documents and health stay reachable without Basic credentials.
+ * the DCP protocol endpoints, DID documents at their configured DID paths, and health stay reachable without
+ * Basic credentials.
  */
 public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
 

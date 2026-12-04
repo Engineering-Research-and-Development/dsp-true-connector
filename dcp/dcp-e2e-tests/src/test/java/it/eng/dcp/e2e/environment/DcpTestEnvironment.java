@@ -36,7 +36,7 @@ import org.testcontainers.utility.DockerImageName;
  *     @Test
  *     void testDidDiscovery() {
  *         RestTemplate issuerClient = getIssuerClient();
- *         String didDoc = issuerClient.getForObject("/.well-known/did.json", String.class);
+ *         String didDoc = issuerClient.getForObject("/issuer/did.json", String.class);
  *         assertNotNull(didDoc);
  *     }
  * }

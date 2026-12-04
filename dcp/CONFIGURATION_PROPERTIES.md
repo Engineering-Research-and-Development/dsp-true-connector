@@ -66,13 +66,13 @@ These properties define **who** the connector is in the DCP ecosystem.
 
 | Property | Required | Default | Description |
 |---|---|---|---|
-| `dcp.connector-did` | **Yes** | — | The connector's primary DID (e.g. `did:web:example.com:connector`). Used as `iss`/`sub` in self-issued tokens, and as the DID document identifier. Must be a valid `did:web` DID. |
+| `dcp.connector-did` | **Yes** | — | The primary DID in `fixed` mode (e.g. `did:web:example.com:connector`), used as `iss`/`sub` and as the DID document identifier. In connector `path` mode, tenant contexts derive their DID from the configured public host and tenant ID. Must be a valid `did:web` DID. |
 | `dcp.connector-did-verifier` | No | falls back to `dcp.connector-did` | Override the DID used specifically for the verifier role. Use only when the verifier needs a separate DID from the holder. |
 | `dcp.host` | No | `localhost` | Hostname used to build service endpoint URLs in the DID document when `dcp.base-url` is not set. |
 | `dcp.base-url` | No | built from `protocol + host + port` | Explicit base URL for service endpoints (e.g. `https://connector.example.com`). Overrides `dcp.host` and `server.port` for URL construction. |
 | `dcp.allow-insecure-http` | No | `false` | Development switch. By default DCP endpoints must be `https`: the DID resolver fetches DID documents over https, the DID document advertises https endpoints (the application refuses to start with an `http` `dcp.base-url` or `issuer-location`), and clients reject discovered `http` endpoints with `InsecureEndpointException`. When `true`, `http` is accepted (and derived when `server.ssl.enabled=false`) and a startup warning is logged. Never enable it in production. |
-| `dcp.auto-register-path-endpoints` | No | `true` | When `true`, the DID document controller dynamically registers path-based endpoints derived from the DID path segments (e.g. `/connector/.well-known/did.json`). Set to `false` to expose only `/.well-known/did.json`. |
-| `dcp.enable-legacy-endpoints` | No | `true` | When `true`, also registers legacy convenience endpoints such as `/{role}/did.json` (e.g. `/connector/did.json`). Set to `false` for strict W3C-only endpoint registration. |
+| `dcp.auto-register-path-endpoints` | No | `true` | When `true`, fixed mode registers routes derived from the configured DID and path mode registers one generic `/{participantContextId}/did.json` route. Fixed mode also registers the prior path-scoped `/{path}/.well-known/did.json` compatibility route. When `false`, no path-based DID routes are registered. |
+| `dcp.enable-legacy-endpoints` | No | `true` | In fixed mode, retain compatibility aliases: the last-segment alias for a deep-path DID and `/.well-known/did.json` for a DID with a path. Path mode never serves the root document. |
 
 ### DID Format Examples
 
@@ -80,8 +80,8 @@ These properties define **who** the connector is in the DCP ecosystem.
 |---|---|---|
 | Root domain, no path | `did:web:example.com` | `/.well-known/did.json` |
 | With port | `did:web:localhost%3A8080` | `/.well-known/did.json` |
-| With path segment | `did:web:localhost%3A8080:consumer` | `/consumer/.well-known/did.json`, `/consumer/did.json` (legacy) |
-| Deep path | `did:web:example.com:api:v1:consumer` | `/api/v1/consumer/.well-known/did.json`, `/consumer/did.json` (legacy) |
+| With path segment | `did:web:localhost%3A8080:consumer` | `/consumer/did.json` (canonical), `/.well-known/did.json` (root compatibility), `/consumer/.well-known/did.json` (path compatibility) |
+| Deep path | `did:web:example.com:api:v1:consumer` | `/api/v1/consumer/did.json` (canonical), `/.well-known/did.json` (root compatibility), `/api/v1/consumer/.well-known/did.json` (path compatibility), `/consumer/did.json` (last-segment alias) |
 
 > **Note:** Colons in the host:port must be percent-encoded as `%3A` inside a `did:web` DID.
 
@@ -375,8 +375,8 @@ With only the properties above a DCP node serves one participant, `default`, wit
 
 | Property | Required | Default | Description |
 |---|---|---|---|
-| `dcp.participant.resolver` | No | `fixed` | `fixed`: every request addresses the single participant. `path`: the participant is the path segment before the DCP base path (`/<participantContextId>/dcp/...`, `/<participantContextId>/issuer/...`); an unscoped request resolves to no participant. |
-| `dcp.participant.id` | No | `default` | ID of the single participant built from the `dcp.*` properties. |
+| `dcp.participant.resolver` | No | `fixed` | `fixed`: every request addresses the single participant. `path`: the participant context ID is the path segment before the DCP base path (`/<participantContextId>/dcp/...`, `/<participantContextId>/issuer/...`) or the DID route (`/<participantContextId>/did.json`); an unscoped request resolves to no participant. |
+| `dcp.participant.id` | No | `default` | ID of the single participant context built from the `dcp.*` properties. |
 | `dcp.participant.reserved-ids` | No | `internal`, `api`, `actuator`, `.well-known`, `connector`, `catalog`, `negotiations`, `transfers`, `consumer` | IDs the path resolver never resolves, because they collide with zone prefixes. The configured base paths are always reserved as well. |
 | `dcp.base-path.dcp` | No | `dcp` | Base path of the Holder / Credential Service endpoints. |
 | `dcp.base-path.issuer` | No | `issuer` | Base path of the Issuer endpoints, including the status lists. |
@@ -385,6 +385,8 @@ With only the properties above a DCP node serves one participant, `default`, wit
 An unknown or disabled participant gets `404` before any token validation. A host that defines its own `ParticipantContextProvider`, `ParticipantContextResolver`, `ParticipantKeyProvider` or `ParticipantAdminAuthorization` bean replaces the default of that type.
 
 In the TRUE Connector, `dcp.participant.resolver=path` activates the tenant participant adapter: enabled tenant IDs become participant IDs and are checked against the tenant registry on every lookup. The adapter is registered only when the DCP SPI is present and at least one of `dcp.holder.enabled` or `dcp.verifier.enabled` is `true` (both default to `true`). With the default `fixed` resolver, connector behavior remains single-participant. Disabling both DCP modules prevents the adapter from registering; it does not remove the DCP libraries from the connector classpath.
+
+Until #427 adds per-participant keys, path-mode DID documents temporarily publish the configured public key for tenant contexts that use the same keystore and alias. Tenant signing and rotation remain unavailable through the default provider. See [DID document resolution and serving](doc/did-document-resolution.md) and [D-TEC-016](doc/decisions/D-TEC-016-temporary-did-document-key-publication.md).
 
 Removing those libraries from the base connector and publishing DCP independently is tracked in #473.
 

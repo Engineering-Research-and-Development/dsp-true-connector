@@ -10,9 +10,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Resolver for a multi-participant deployment: the participant ID is the path segment that precedes the
- * DCP base path, as in {@code /<participantId>/dcp/...} and {@code /<participantId>/issuer/...}.
- * An unscoped request never resolves to a participant, and neither does a reserved ID.
+ * Resolver for a multi-participant deployment: the participant context ID is the path segment that precedes the
+ * DCP base path, as in {@code /<participantContextId>/dcp/...} and {@code /<participantContextId>/issuer/...}.
+ * An unscoped request never resolves to a participant context, and neither does a reserved ID.
  */
 public class PathParticipantContextResolver implements ParticipantContextResolver {
 
@@ -42,7 +42,11 @@ public class PathParticipantContextResolver implements ParticipantContextResolve
             path = path.substring(contextPath.length());
         }
         List<String> segments = List.of(path.split("/")).stream().filter(s -> !s.isEmpty()).toList();
-        if (segments.size() < 2 || !basePaths.contains(normalize(segments.get(1)))) {
+        if (segments.size() < 2) {
+            return Optional.empty();
+        }
+        boolean didDocumentPath = segments.size() == 2 && "did.json".equals(normalize(segments.get(1)));
+        if (!didDocumentPath && !basePaths.contains(normalize(segments.get(1)))) {
             return Optional.empty();
         }
         String candidate = segments.get(0);

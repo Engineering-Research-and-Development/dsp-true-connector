@@ -150,6 +150,35 @@ class DefaultParticipantKeyProviderTest {
     }
 
     @Test
+    @DisplayName("path participants temporarily publish the configured key but cannot sign or rotate")
+    void pathParticipantCanPublishConfiguredKeyOnly() throws Exception {
+        properties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ParticipantContext tenant = new ParticipantContext("tenant-a", "did:web:example.com:tenant-a",
+                new SigningKeyReference("eckey.p12", "holder"), List.of(), Map.of(), null, ParticipantState.ENABLED);
+        KeyPair active = newKeyPair();
+        when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
+        when(keyMetadataService.getRecentlyRetiredKeys("default", Duration.ofHours(24))).thenReturn(List.of());
+        when(keyService.getKidFromPublicKey(config, active)).thenReturn("shared-kid");
+        when(keyService.convertPublicKeyToJWK(config, active)).thenReturn(Map.of("kid", DID + "#shared-kid"));
+
+        assertEquals(1, provider.publishedKeys(tenant).size());
+        assertThrows(IllegalArgumentException.class, () -> provider.activeSigningKey(tenant));
+        assertThrows(IllegalArgumentException.class, () -> provider.rotate(tenant));
+    }
+
+    @Test
+    @DisplayName("path participants with a different key reference cannot publish the configured key")
+    void pathParticipantWithDifferentKeyReferenceIsRejected() {
+        properties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ParticipantContext tenant = new ParticipantContext("tenant-a", "did:web:example.com:tenant-a",
+                new SigningKeyReference("tenant-a.p12", "tenant-a"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+
+        assertThrows(IllegalArgumentException.class, () -> provider.publishedKeys(tenant));
+        verify(keyService, never()).loadKeyPairWithActiveAlias(any());
+    }
+
+    @Test
     @DisplayName("a participant of another DID is rejected without touching any key")
     void foreignParticipantIsRejected() {
         ParticipantContext other = new ParticipantContext("other", "did:web:other", new SigningKeyReference("k", "a"),
