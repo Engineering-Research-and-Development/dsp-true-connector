@@ -76,6 +76,12 @@ modes share one code path and one data layout.
 
 - In the connector each tenant is one participant with its own DID, `did:web:<host>:<tenantId>`,
   derived from the configured public host.
+- Identifier roles: the participant context ID is an opaque internal key that DCP never interprets
+  (in the connector it is `Tenant.id`, also the leading route segment); the DID is the participant's
+  global identity (token `iss`/`sub`/`aud`; DCP v1.0.1 requires the Participant ID to be a DID); the
+  DSP participant identifier (`Tenant.participantId`) equals the DID whenever the `path` resolver is
+  active (#479). The participant context ID is deliberately not the DID, as in EDC, where the
+  participant context ID and the identity are separate.
 - Each participant's DID document is served at the URL its DID implies under the `did:web` method:
   `/.well-known/did.json` for a DID without a path, `/<p1>/<p2>/did.json` for
   `did:web:<host>:<p1>:<p2>`. In multi-participant path mode every participant DID has a path and the root
@@ -86,7 +92,7 @@ modes share one code path and one data layout.
   endpoints, over HTTPS; only the dev-only `dcp.allow-insecure-http=true` (#420) allows `http`.
 - The DID resolver keeps the DID path when it converts a `did:web` DID to a URL.
 - The DCP base paths (`dcp`, `issuer` by default) are configurable. With the `path` resolver the
-  routes are `/<participantId>/<dcpBase>/...` and `/<participantId>/<issuerBase>/...`, matching the
+  routes are `/<participantContextId>/<dcpBase>/...` and `/<participantContextId>/<issuerBase>/...`, matching the
   connector's tenant-prefixed DSP routes. With the `fixed` resolver today's unprefixed routes stay.
 
 **Binding and status codes.**
@@ -122,7 +128,7 @@ default) and the DSP protocol prefixes (`connector`, `catalog`, `negotiations`, 
   re-key those records.
 - MongoDB stays the persistence technology (D-TEC-001); no storage abstraction is introduced.
 - Status list IDs and URLs stay globally unambiguous because they are public; in multi-participant
-  mode the URL is `/<participantId>/<issuerBase>/status/{listId}`.
+  mode the URL is `/<participantContextId>/<issuerBase>/status/{listId}`.
 - Replay protection, presentation rate limiting and consent are keyed by participant context ID plus
   the relevant DID. Replay protection is shared across replicas in MongoDB with a TTL index keyed by
   participant context ID and `jti` (#428); rate limiting stays per replica.

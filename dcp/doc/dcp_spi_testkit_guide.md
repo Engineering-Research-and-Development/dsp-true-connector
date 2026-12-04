@@ -87,7 +87,7 @@ Use your real tenant-backed provider instead of the map; each participant needs 
 
 ### Resolver (multi-participant)
 
-Shown with `PathParticipantContextResolver` (`/<participantId>/<basePath>/...`); substitute your own resolver.
+Shown with `PathParticipantContextResolver` (`/<participantContextId>/<basePath>/...`); substitute your own resolver.
 
 ```java
 class TenantResolverContractTest extends ParticipantContextResolverContractTest {
