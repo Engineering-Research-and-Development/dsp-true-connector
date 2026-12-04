@@ -955,9 +955,12 @@ value with HTTP 400, and startup logs a WARN for each enabled tenant that mismat
 
 ## DCP Issuer Administration API (standalone Issuer)
 
-The standalone DCP Issuer application (`dcp/dcp-issuer`) is not part of the connector and has its own
-Spring Security configuration (`IssuerSecurityConfig`), independent of `application.auth.provider`.
-See [D-TEC-013](decisions/technical/D-TEC-013-issuer-admin-api-http-basic.md).
+The standalone DCP Issuer application (`dcp/dcp-issuer`) is not part of the connector. It has no security
+configuration of its own: it gets the default chains of the DCP library (`DcpDefaultSecurityConfiguration` in
+`dcp-common`, registered only when a host defines no `SecurityFilterChain`; the connector gets none),
+independent of `application.auth.provider`.
+See [D-TEC-013](decisions/technical/D-TEC-013-issuer-admin-api-http-basic.md) and the security contract section of
+the [`dcp-common` README](../dcp/dcp-common/README.md#security-contract).
 
 | Order | Paths | Authentication | Access |
 |---|---|---|---|

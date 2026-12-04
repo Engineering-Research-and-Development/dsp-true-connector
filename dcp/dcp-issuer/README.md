@@ -107,7 +107,7 @@ This DCP issuer can be deployed in various dataspace scenarios:
 - **Separate Identity**: Dedicated DID and keystore (not shared with holder)
 - **Key Rotation**: Automated rotation every 90 days (configurable)
 - **Authentication**: Bearer token (Self-Issued ID Token) validation on the DCP protocol endpoints
-- **Administration API**: `/api/issuer/**` requires HTTP Basic and the authority `DCP_ISSUER_ADMIN`; no admin user is configured by default, so it is closed until one is added (see [Deployment Guide](DEPLOYMENT.md#administration-api-users))
+- **Administration API**: `/api/issuer/**` requires HTTP Basic and the authority `DCP_ISSUER_ADMIN`; no admin user is configured by default, so it is closed until one is added (see [Deployment Guide](DEPLOYMENT.md#administration-api-users)). The Issuer has no security configuration of its own: the chains are the default of the DCP library ([security contract](../dcp-common/README.md#security-contract))
 - **Cryptography**: ES256 (ECDSA P-256 + SHA-256) for signing
 - **Database Isolation**: Separate MongoDB database
 

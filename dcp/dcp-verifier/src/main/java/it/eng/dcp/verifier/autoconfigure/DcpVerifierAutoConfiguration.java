@@ -5,6 +5,8 @@ import it.eng.dcp.common.config.ParticipantContextConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.boot.autoconfigure.AutoConfigurationExcludeFilter;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
@@ -23,10 +25,10 @@ import org.springframework.context.annotation.Import;
 @ConditionalOnProperty(prefix = "dcp.verifier", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(DcpProperties.class)
 @Import(ParticipantContextConfiguration.class)
-@ComponentScan({
+@ComponentScan(basePackages = {
     "it.eng.dcp.common",
     "it.eng.dcp.verifier"
-})
+}, excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class))
 public class DcpVerifierAutoConfiguration {
 
 }
