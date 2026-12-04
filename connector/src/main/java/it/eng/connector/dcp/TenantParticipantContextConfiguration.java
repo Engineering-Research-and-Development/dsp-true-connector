@@ -6,11 +6,14 @@ import it.eng.dcp.common.participant.ParticipantAdminAuthorization;
 import it.eng.dcp.common.participant.ParticipantContextProvider;
 import it.eng.dcp.common.participant.ParticipantContextResolver;
 import it.eng.tools.repository.TenantRepository;
+import it.eng.tools.service.TenantParticipantIdPolicy;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.Optional;
 
 /**
  * Registers the connector tenant adapter when DCP uses path-based participant resolution.
@@ -57,5 +60,29 @@ public class TenantParticipantContextConfiguration {
     public TenantParticipantContextFilter tenantParticipantContextFilter(ParticipantContextResolver resolver,
                                                                          ParticipantContextProvider provider) {
         return new TenantParticipantContextFilter(resolver, provider);
+    }
+
+    /**
+     * Creates the policy requiring a tenant participant ID to equal the tenant DID.
+     *
+     * @param didDocumentConfig the DCP DID document configuration
+     * @return the tenant participant ID policy
+     */
+    @Bean
+    public TenantParticipantIdPolicy tenantDidParticipantIdPolicy(DidDocumentConfig didDocumentConfig) {
+        return tenantId -> Optional.of(TenantParticipantContextProvider.tenantDid(didDocumentConfig, tenantId));
+    }
+
+    /**
+     * Creates the startup check that warns about enabled tenants whose participant ID is not their DID.
+     *
+     * @param tenantRepository the connector tenant registry
+     * @param policy the tenant participant ID policy
+     * @return the startup check
+     */
+    @Bean
+    public TenantParticipantIdMismatchReporter tenantParticipantIdMismatchReporter(
+            TenantRepository tenantRepository, TenantParticipantIdPolicy policy) {
+        return new TenantParticipantIdMismatchReporter(tenantRepository, policy);
     }
 }

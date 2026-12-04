@@ -16,6 +16,7 @@ import it.eng.tools.s3.service.BucketConnectionVerificationService;
 import it.eng.tools.s3.service.BucketCredentialsService;
 import it.eng.tools.s3.service.S3BucketProvisionService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -58,6 +59,7 @@ public class TenantService {
     private final String baseCallbackAddress;
     private final Set<String> reservedRealms;
     private final Set<String> reservedTenantIds;
+    private TenantParticipantIdPolicy participantIdPolicy = tenantId -> Optional.empty();
 
     /**
      * Constructs the service with its repository, audit publisher, S3 provisioning
@@ -105,6 +107,32 @@ public class TenantService {
         addReservedTenantPath(reservedIds, dcpBasePath);
         addReservedTenantPath(reservedIds, issuerBasePath);
         this.reservedTenantIds = Set.copyOf(reservedIds);
+    }
+
+    /**
+     * Registers the policy constraining tenant participant IDs; without one no constraint applies.
+     *
+     * @param participantIdPolicy the participant ID policy
+     */
+    @Autowired(required = false)
+    public void setParticipantIdPolicy(TenantParticipantIdPolicy participantIdPolicy) {
+        this.participantIdPolicy = participantIdPolicy;
+    }
+
+    /**
+     * Resolves the participant ID for a tenant being created.
+     *
+     * @param tenantId    the tenant identifier
+     * @param participantId the requested participant ID, possibly blank
+     * @return the requested participant ID, or the policy-expected one when omitted
+     * @throws IllegalArgumentException if it is omitted and no policy supplies a value
+     */
+    public String resolveParticipantId(String tenantId, String participantId) {
+        if (StringUtils.hasText(participantId)) {
+            return participantId;
+        }
+        return participantIdPolicy.expectedParticipantId(tenantId)
+                .orElseThrow(() -> new IllegalArgumentException("participantId is required."));
     }
 
     /**
@@ -173,7 +201,9 @@ public class TenantService {
      * (case-insensitive), and not be held by any other tenant (case-sensitive).
      *
      * <p>Participant IDs must be unique across all tenants.  If another tenant with the same
-     * {@code participantId} already exists, an {@link IllegalArgumentException} is thrown.
+     * {@code participantId} already exists, an {@link IllegalArgumentException} is thrown. When a
+     * {@link TenantParticipantIdPolicy} is registered, the {@code participantId} must equal the
+     * value it expects for the tenant.
      *
      * <p>Bucket handling depends on the resolved {@link BucketProvisioningMode}:
      * <ul>
@@ -219,6 +249,12 @@ public class TenantService {
                 .ifPresent(existing -> {
                     throw new IllegalArgumentException(
                             "Tenant with id '" + tenantId + "' already exists.");
+                });
+        participantIdPolicy.expectedParticipantId(tenantId)
+                .filter(expected -> !expected.equals(tenant.getParticipantId()))
+                .ifPresent(expected -> {
+                    throw new IllegalArgumentException("Tenant participantId '" + tenant.getParticipantId()
+                            + "' must equal '" + expected + "' for tenant '" + tenantId + "'.");
                 });
         tenantRepository.findByParticipantId(tenant.getParticipantId())
                 .ifPresent(existing -> {

@@ -10,6 +10,7 @@ import it.eng.dcp.common.participant.PathParticipantContextResolver;
 import it.eng.dcp.common.service.KeyMetadataService;
 import it.eng.dcp.common.service.KeyService;
 import it.eng.tools.repository.TenantRepository;
+import it.eng.tools.service.TenantParticipantIdPolicy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -53,6 +54,17 @@ class TenantParticipantContextConfigurationTest {
                     assertThat(context.getBean(ParticipantAdminAuthorization.class))
                             .isInstanceOf(TenantParticipantAdminAuthorization.class);
                 });
+    }
+
+    @Test
+    @DisplayName("path mode registers a policy expecting the tenant DID, fixed mode does not")
+    void participantIdPolicyIsRegisteredOnlyInPathMode() {
+        contextRunner.withPropertyValues("dcp.participant.resolver=path")
+                .run(context -> assertThat(context.getBean(TenantParticipantIdPolicy.class)
+                        .expectedParticipantId("tenant-a"))
+                        .contains("did:web:connector.example:tenant-a"));
+        contextRunner.withPropertyValues("dcp.participant.resolver=fixed")
+                .run(context -> assertThat(context).doesNotHaveBean(TenantParticipantIdPolicy.class));
     }
 
     @Test

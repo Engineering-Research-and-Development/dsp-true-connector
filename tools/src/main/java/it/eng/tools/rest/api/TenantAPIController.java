@@ -129,7 +129,9 @@ public class TenantAPIController {
      */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<GenericApiResponse<Tenant>> createTenant(@RequestBody TenantCreateRequest request) {
-        Tenant tenant = request.toTenant();
+        Tenant tenant = request.getParticipantId() != null
+                ? request.toTenant()
+                : request.toTenant(tenantService.resolveParticipantId(request.getId(), null));
         log.info("Creating tenant: {}", tenant.getId());
         Tenant saved = tenantService.saveTenant(tenant, request.toCredentialsRequest());
         return ResponseEntity.ok(GenericApiResponse.success(saved, "Tenant created"));
