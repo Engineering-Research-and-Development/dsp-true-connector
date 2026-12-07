@@ -1041,4 +1041,61 @@ class TenantServiceTest {
         verify(bucketCredentialsService, never()).saveBucketCredentials(any(BucketCredentialsEntity.class));
         verify(s3BucketProvisionService, never()).ensureBucketCredentials(anyString());
     }
+
+    private static final String TENANT_DID = "did:web:localhost%3A8080:" + TENANT_ID;
+
+    @Test
+    @DisplayName("resolveParticipantId requires a value when no policy is registered")
+    void resolveParticipantId_withoutPolicyAndOmitted_throws() {
+        assertThrows(IllegalArgumentException.class, () -> tenantService.resolveParticipantId(TENANT_ID, null));
+        assertEquals("urn:x", tenantService.resolveParticipantId(TENANT_ID, "urn:x"));
+    }
+
+    @Test
+    @DisplayName("resolveParticipantId defaults an omitted value to the policy-expected one")
+    void resolveParticipantId_withPolicyAndOmitted_returnsExpected() {
+        tenantService.setParticipantIdPolicy(id -> Optional.of("did:web:localhost%3A8080:" + id));
+
+        assertEquals(TENANT_DID, tenantService.resolveParticipantId(TENANT_ID, null));
+        assertEquals(TENANT_DID, tenantService.resolveParticipantId(TENANT_ID, " "));
+    }
+
+    @Test
+    @DisplayName("saveTenant rejects a participantId that differs from the policy-expected one")
+    void saveTenant_withPolicyAndDifferentParticipantId_throws() {
+        tenantService.setParticipantIdPolicy(id -> Optional.of("did:web:localhost%3A8080:" + id));
+        when(bucketProvisioningModeResolver.resolve(any(TenantBucketCredentialsRequest.class)))
+                .thenReturn(BucketProvisioningMode.AUTOMATIC);
+        when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.empty());
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> tenantService.saveTenant(buildTenant(true)));
+
+        assertTrue(exception.getMessage().contains("urn:connector:engineering"));
+        assertTrue(exception.getMessage().contains(TENANT_DID));
+        verify(tenantRepository, never()).save(any(Tenant.class));
+    }
+
+    @Test
+    @DisplayName("saveTenant accepts a participantId equal to the policy-expected one")
+    void saveTenant_withPolicyAndEqualParticipantId_saves() {
+        tenantService.setParticipantIdPolicy(id -> Optional.of("did:web:localhost%3A8080:" + id));
+        Tenant input = Tenant.Builder.newInstance()
+                .id(TENANT_ID)
+                .name("EngineeringA")
+                .participantId(TENANT_DID)
+                .enabled(true)
+                .build();
+        when(bucketProvisioningModeResolver.resolve(any(TenantBucketCredentialsRequest.class)))
+                .thenReturn(BucketProvisioningMode.AUTOMATIC);
+        when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.empty());
+        when(tenantRepository.findByParticipantId(TENANT_DID)).thenReturn(Optional.empty());
+        when(tenantRepository.findByBucketName(TenantService.BUCKET_NAME_PREFIX + TENANT_ID))
+                .thenReturn(Optional.empty());
+        when(tenantRepository.save(any(Tenant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Tenant result = tenantService.saveTenant(input);
+
+        assertEquals(TENANT_DID, result.getParticipantId());
+    }
 }

@@ -993,6 +993,10 @@ With `dcp.participant.resolver=path` the participant is the path segment before 
 (`/<participantContextId>/dcp/...`); a DSP tenant path such as `/{tenantId}/catalog/request` then resolves to no
 participant and gets 401 until a DSP-zone resolver is added with the multi-participant work (#439).
 
+In path mode `Tenant.participantId` must equal the tenant DID (`did:web:<host>:<tenantId>`) so DSP
+`assigner`/`assignee` match the authenticated identity: tenant creation defaults it to the DID, rejects a different
+value with HTTP 400, and startup logs a WARN for each enabled tenant that mismatches (#479). `fixed` mode is unchanged.
+
 ---
 
 ## DCP Issuer Administration API (standalone Issuer)

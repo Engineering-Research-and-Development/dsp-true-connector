@@ -1,6 +1,6 @@
 # Connector Tenant and DCP Participant Context
 
-**Status:** Describes the behaviour merged in PR #476 (#444). Sections marked **Target** describe the planned alignment tracked in #479 (I1), #480 (I2) and #481 (I3), under roadmap #397.
+**Status:** Describes the behaviour merged in PR #476 (#444). #479 (I1) is implemented; sections marked **Target** describe planned alignment tracked in #480 (I2) and #481 (I3), under roadmap #397.
 
 This note explains how the connector's tenant model relates to DCP participant contexts, and how both differ from the existing DSP tenant routing and connector management APIs.
 
@@ -11,7 +11,7 @@ This note explains how the connector's tenant model relates to DCP participant c
 | Connector `tenantId` | `Tenant.id`. It is the key used by the connector tenant registry and the leading path segment on tenant-scoped routes. It is immutable, must match `^[a-zA-Z0-9-]+$` and must not be a reserved ID (see [Tenant ID rules](#tenant-id-rules)). |
 | DCP participant context ID | An opaque, internal ID understood by the DCP SPI; DCP never interprets it. The connector adapter deliberately sets it to the same value as `Tenant.id`; there is no mapping table or transformation. It is **not** the DID: EDC likewise keeps the participant context ID separate from the participant identity, and describes it as "different from the stable DSP - dataspace ID or a DID". |
 | DCP participant DID | The participant's global, verifiable identity: token `iss`/`sub`/`aud` and the DID document `id`. DCP v1.0.1 requires the Participant ID to be a DID. Derived from the configured DCP public host and the tenant ID: `did:web:<host>:<tenantId>`. For example, tenant `engineering-a` becomes `did:web:connector.example:engineering-a`. A host port is percent-encoded per the `did:web` method: `did:web:localhost%3A8081:engineering-a` resolves to `https://localhost:8081/engineering-a/did.json`, whereas `did:web:localhost:8081:engineering-a` would resolve to `https://localhost/8081/engineering-a/did.json`. |
-| `Tenant.participantId` | The connector's DSP business identifier. Negotiation code reads it for DSP offer assigner/assignee values and it identifies the participant in catalogs. It is immutable after creation and unique. **Today** it is free-form and independent of the DID; the DCP adapter does **not** use it. **Target (#479):** when `dcp.participant.resolver=path`, it equals the tenant's DID. |
+| `Tenant.participantId` | The connector's DSP business identifier. Negotiation code reads it for DSP offer assigner/assignee values and it identifies the participant in catalogs. It is immutable after creation and unique. In `fixed` mode it is free-form. When `dcp.participant.resolver=path` (#479) it equals the tenant's DID: it defaults to the DID when omitted at creation, and a different value is rejected (HTTP 400). |
 
 ### Why `Tenant.participantId` should equal the DID
 
@@ -23,7 +23,7 @@ This note explains how the connector's tenant model relates to DCP participant c
 
 Current (before #479): a tenant may have `Tenant.id=engineering-a` and `Tenant.participantId=urn:connector:engineering-a`. DCP uses `engineering-a` as its participant context ID and builds the DID from that ID; DSP negotiation uses `urn:connector:engineering-a`. This pairing is not conformant when DCP authentication is on.
 
-Target (path mode, #479): `Tenant.id=engineering-a`, participant context ID `engineering-a`, DID and `Tenant.participantId` both `did:web:connector.example:engineering-a`. If `participantId` is omitted at tenant creation it defaults to the DID; a different value is rejected. Existing tenants are re-keyed by the #448 migration, which also moves the seed files and CI configuration to DIDs. In `fixed` mode nothing changes.
+Path mode (#479): `Tenant.id=engineering-a`, participant context ID `engineering-a`, DID and `Tenant.participantId` both `did:web:connector.example:engineering-a`. If `participantId` is omitted at tenant creation it defaults to the DID; a different value is rejected. Existing tenants are re-keyed by the #448 migration, which also moves the seed files and CI configuration to DIDs. In `fixed` mode nothing changes.
 
 ## Tenant ID rules
 
