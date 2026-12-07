@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.multitenant;
 
+import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import org.junit.jupiter.api.DisplayName;
