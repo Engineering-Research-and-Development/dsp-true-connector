@@ -150,7 +150,7 @@ The same rules apply in `INTERNAL` and `KEYCLOAK` mode. The tenant of a request 
 | Super-admin, header names an unknown or disabled tenant | `400 Bad Request` |
 | Tenant user (`ROLE_ADMIN`), in `INTERNAL` or `KEYCLOAK` mode | `403 Forbidden`. Tenant users never need the header: their tenant is in the token. Clients that always send it must stop doing so for tenant users |
 | Any other principal without `ROLE_SUPER_ADMIN`, or a super-admin that has a tenant of its own | `403 Forbidden` |
-| `platform` (connector) token | No tenant; the route answers 403 anyway |
+| `platform` (connector) token | Rejected with 401 on admin routes; the platform issuer is trusted only on DSP protocol routes |
 
 Audit entries of delegations show the super-admin as `principal` and the delegated tenant as `targetTenantId`.
 

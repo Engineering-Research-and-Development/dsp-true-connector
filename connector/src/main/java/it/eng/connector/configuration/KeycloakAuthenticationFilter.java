@@ -27,8 +27,8 @@ import java.util.Objects;
  * Authenticates requests by decoding Keycloak-issued JWTs from the Authorization header.
  *
  * <p>The decoder decides which issuers are trusted, so each security chain gets its own instance: the
- * admin chain trusts tenant, {@code connector-admin} and platform issuers, the protocol chain the platform
- * issuer only.
+ * admin chain trusts tenant and {@code connector-admin} issuers, while the DSP protocol chain trusts the
+ * {@code platform} issuer only.
  *
  * <p>A rejected token leaves the request unauthenticated, so the chain answers 401. A token rejected because
  * it carries a privileged realm role its issuer may not grant is also written to the audit log through

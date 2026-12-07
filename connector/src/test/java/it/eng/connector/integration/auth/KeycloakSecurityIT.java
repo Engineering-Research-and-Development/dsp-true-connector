@@ -1,5 +1,6 @@
-package it.eng.connector.integration;
+package it.eng.connector.integration.auth;
 
+import it.eng.connector.integration.BaseKeycloakIntegrationTest;
 import it.eng.catalog.model.Catalog;
 import it.eng.catalog.model.Dataset;
 import it.eng.catalog.repository.CatalogRepository;
@@ -97,12 +98,12 @@ class KeycloakSecurityIT extends BaseKeycloakIntegrationTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/properties with connector token returns 403 in Keycloak mode")
-    void getPropertiesWithConnectorTokenReturnsForbidden() throws Exception {
+    @DisplayName("GET /api/v1/properties with connector token returns 401 in Keycloak mode")
+    void getPropertiesWithConnectorTokenReturnsUnauthorized() throws Exception {
         mockMvc.perform(get(ApiEndpoints.PROPERTIES_V1 + "/")
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(connectorAccessToken()))
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -142,13 +143,13 @@ class KeycloakSecurityIT extends BaseKeycloakIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
-    @ParameterizedTest(name = "GET {0} with connector token returns 403 in Keycloak mode")
+    @ParameterizedTest(name = "GET {0} with connector token returns 401 in Keycloak mode")
     @ValueSource(strings = {ApiEndpoints.CATALOG_CATALOGS_V1, ApiEndpoints.TENANTS_V1})
-    void apiRouteWithConnectorTokenReturnsForbidden(String route) throws Exception {
+    void apiRouteWithConnectorTokenReturnsUnauthorized(String route) throws Exception {
         mockMvc.perform(get(route)
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(connectorAccessToken()))
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

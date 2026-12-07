@@ -109,7 +109,7 @@ class ApiTenantContextFilterTest {
                 TENANT_A, Map.of()).accessToken();
         MockHttpServletRequest loginRequest = new MockHttpServletRequest("GET", API_PATH);
         loginRequest.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken);
-        new InternalJwtAuthenticationFilter(jwtService)
+        new InternalJwtAuthenticationFilter(jwtService, InternalJwtAuthenticationFilter.TokenKind.UI)
                 .doFilter(loginRequest, new MockHttpServletResponse(), new MockFilterChain());
 
         assertEquals(TENANT_A, runAndCaptureTenant());
