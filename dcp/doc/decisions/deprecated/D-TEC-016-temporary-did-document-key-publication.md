@@ -1,17 +1,21 @@
 # D-TEC-016 — Temporary shared-key publication for path-routed DID documents
 
 ## Metadata
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-12-03
 - Owner: DCP
 - Reviewers: —
 - Confidence: Medium
 - Supersedes: —
-- Superseded by: —
+- Superseded by: [D-ARC-007](../../../../doc/decisions/architecture/D-ARC-007-dcp-participant-context.md)
 - Tags: dcp, did, multi-tenant, security, compatibility
 - Risk Level: High
 
 ## Context
+
+This interim decision was superseded when #427 implemented distinct connector participant keys under
+[D-ARC-007](../../../../doc/decisions/architecture/D-ARC-007-dcp-participant-context.md). The temporary publication
+exception described below no longer applies.
 
 Issue #424 serves each path-routed participant's DID document from its `ParticipantContext`. The connector's
 `TenantParticipantContextProvider` already gives each tenant a distinct DID and tenant-prefixed service entries,
@@ -68,6 +72,6 @@ visible to maintainers and to the dependent issue.
   that two tenants' DID documents publish distinct public keys before closing that issue.
 
 ## Related
-- Decisions: [D-ARC-007](../../../doc/decisions/architecture/D-ARC-007-dcp-participant-context.md)
-- Docs: [DID document resolution and serving](../did-document-resolution.md)
+- Decisions: [D-ARC-007](../../../../doc/decisions/architecture/D-ARC-007-dcp-participant-context.md)
+- Docs: [DID document resolution and serving](../../did-document-resolution.md)
 - Tickets: #424, #427

@@ -67,7 +67,7 @@ switch.
 
 ## Related
 - Decisions: [D-ARC-007](../../../doc/decisions/architecture/D-ARC-007-dcp-participant-context.md),
-  [D-TEC-016](D-TEC-016-temporary-did-document-key-publication.md)
+  [D-TEC-016](deprecated/D-TEC-016-temporary-did-document-key-publication.md)
 - Docs: [DID document resolution and serving](../did-document-resolution.md)
 - Implementation: [`CredentialUtils`](../../../tools/src/main/java/it/eng/tools/util/CredentialUtils.java)
 - Tickets: #424, #427

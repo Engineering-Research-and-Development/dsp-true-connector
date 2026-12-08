@@ -5,12 +5,16 @@ import it.eng.dcp.common.config.DidDocumentConfig;
 import it.eng.dcp.common.participant.ParticipantAdminAuthorization;
 import it.eng.dcp.common.participant.ParticipantContextProvider;
 import it.eng.dcp.common.participant.ParticipantContextResolver;
+import it.eng.dcp.common.participant.ParticipantKeyProvider;
 import it.eng.dcp.common.participant.PathParticipantContextResolver;
 import it.eng.dcp.common.security.DcpAuthorities;
 import it.eng.dcp.common.security.DcpEndpointGroups;
+import it.eng.dcp.common.service.KeyMetadataService;
+import it.eng.dcp.common.service.KeyService;
 import it.eng.tools.repository.TenantRepository;
 import it.eng.tools.service.TenantParticipantIdPolicy;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -43,6 +47,24 @@ public class TenantParticipantContextConfiguration {
                                                                        DcpProperties dcpProperties,
                                                                        DidDocumentConfig didDocumentConfig) {
         return new TenantParticipantContextProvider(tenantRepository, dcpProperties, didDocumentConfig);
+    }
+
+    /**
+     * Creates a tenant-scoped key provider for path-resolved connector participants.
+     *
+     * @param keyService key loading and rotation service
+     * @param keyMetadataService participant-scoped key lifecycle metadata
+     * @param didDocumentConfig the connector DCP keystore configuration
+     * @param dcpProperties DCP grace-period configuration
+     * @return the tenant key provider
+     */
+    @Bean
+     @ConditionalOnMissingBean(ParticipantKeyProvider.class)
+    public ParticipantKeyProvider tenantParticipantKeyProvider(KeyService keyService,
+                                                               KeyMetadataService keyMetadataService,
+                                                               DidDocumentConfig didDocumentConfig,
+                                                               DcpProperties dcpProperties) {
+        return new TenantParticipantKeyProvider(keyService, keyMetadataService, didDocumentConfig, dcpProperties);
     }
 
     /**

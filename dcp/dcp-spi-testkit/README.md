@@ -97,7 +97,8 @@ The kit's own tests (`src/test/java/it/eng/dcp/spi/testkit/defaults`) run the co
 here rather than in `dcp-common` because `dcp-common` cannot depend on this module without a reactor cycle.
 
 The multi-participant cases are exercised by `PathParticipantContextResolver`, a map-backed provider and a key
-provider that routes each participant to its own `DefaultParticipantKeyProvider`.
+provider that routes each participant to its own `DefaultParticipantKeyProvider`. This fixture uses separate
+keystore files; the contract requires distinct participant keys and scoped rotation, not a particular storage layout.
 
 ## Run
 

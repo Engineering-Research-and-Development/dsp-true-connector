@@ -6,6 +6,7 @@ import it.eng.dcp.common.config.ParticipantContextConfiguration;
 import it.eng.dcp.common.participant.ParticipantAdminAuthorization;
 import it.eng.dcp.common.participant.ParticipantContextProvider;
 import it.eng.dcp.common.participant.ParticipantContextResolver;
+import it.eng.dcp.common.participant.ParticipantKeyProvider;
 import it.eng.dcp.common.service.KeyMetadataService;
 import it.eng.dcp.common.service.KeyService;
 import it.eng.tools.repository.TenantRepository;
@@ -30,7 +31,9 @@ class TenantParticipantContextConfigurationTest {
             .withUserConfiguration(TenantParticipantContextConfiguration.class)
             .withBean(TenantRepository.class, () -> mock(TenantRepository.class))
             .withBean(DcpProperties.class, DcpProperties::new)
-            .withBean(DidDocumentConfig.class, this::didDocumentConfig);
+            .withBean(DidDocumentConfig.class, this::didDocumentConfig)
+            .withBean(KeyService.class, () -> mock(KeyService.class))
+            .withBean(KeyMetadataService.class, () -> mock(KeyMetadataService.class));
 
     @Test
     @DisplayName("path mode registers tenant participant adapter beans by default")
@@ -53,6 +56,8 @@ class TenantParticipantContextConfigurationTest {
                             .isInstanceOf(TenantParticipantContextProvider.class);
                     assertThat(context.getBean(ParticipantAdminAuthorization.class))
                             .isInstanceOf(TenantParticipantAdminAuthorization.class);
+                    assertThat(context.getBean(ParticipantKeyProvider.class))
+                            .isInstanceOf(TenantParticipantKeyProvider.class);
                     assertThat(context.getBean(ParticipantContextResolver.class))
                             .isInstanceOf(TenantParticipantContextResolver.class);
                 });
@@ -138,9 +143,6 @@ class TenantParticipantContextConfigurationTest {
     }
 
     private ApplicationContextRunner contextRunnerWithDcpDefaults() {
-        return contextRunner
-                .withUserConfiguration(ParticipantContextConfiguration.class)
-                .withBean(KeyService.class, () -> mock(KeyService.class))
-                .withBean(KeyMetadataService.class, () -> mock(KeyMetadataService.class));
+        return contextRunner.withUserConfiguration(ParticipantContextConfiguration.class);
     }
 }

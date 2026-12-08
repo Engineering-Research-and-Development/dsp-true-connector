@@ -5,6 +5,7 @@ import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.config.DidDocumentConfig;
 import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
+import it.eng.dcp.common.util.SelfSignedCertGenerator;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.X509v3CertificateBuilder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
@@ -28,6 +29,7 @@ import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.util.Date;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -179,5 +181,46 @@ class KeyServiceTest {
         String path = "dummy.p12";
         String password = "failpass";
         assertThrows(RuntimeException.class, () -> keyServiceSpy.rotateKeyAndUpdateMetadata(path, password, "dsptrueconnector-"));
+    }
+
+    @Test
+    @DisplayName("rotation scopes metadata to the configured participant and retains its initial key")
+    void rotateKeyAndUpdateMetadata_usesParticipantContext() throws Exception {
+        File tempKeystore = File.createTempFile("issuer-key-service", ".p12");
+        tempKeystore.deleteOnExit();
+        String password = "test-password";
+        String initialAlias = "issuer";
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(256);
+        KeyPair initialKey = generator.generateKeyPair();
+        KeyStore keystore = KeyStore.getInstance("PKCS12");
+        keystore.load(null, password.toCharArray());
+        keystore.setKeyEntry(initialAlias, initialKey.getPrivate(), password.toCharArray(),
+                new Certificate[]{SelfSignedCertGenerator.generate("CN=Issuer", initialKey)});
+        try (FileOutputStream output = new FileOutputStream(tempKeystore)) {
+            keystore.store(output, password.toCharArray());
+        }
+
+        DidDocumentConfig config = DidDocumentConfig.builder()
+                .did("did:web:issuer.example")
+                .keystorePath(tempKeystore.getAbsolutePath())
+                .keystorePassword(password)
+                .keystoreAlias(initialAlias)
+                .build();
+        when(keyMetadataService.getActiveKeyMetadata("Engineering-Issuer")).thenReturn(Optional.empty());
+
+        String newAlias = keyService.rotateKeyAndUpdateMetadata(config, "Engineering-Issuer");
+
+        assertNotEquals(initialAlias, newAlias);
+        assertNotNull(keyService.loadKeyPair(config, newAlias));
+        KeyStore rotatedKeystore = KeyStore.getInstance("PKCS12");
+        try (FileInputStream inputStream = new FileInputStream(tempKeystore)) {
+            rotatedKeystore.load(inputStream, password.toCharArray());
+        }
+        X509Certificate rotatedCertificate = (X509Certificate) rotatedKeystore.getCertificate(newAlias);
+        assertEquals(rotatedCertificate.getSubjectX500Principal(), rotatedCertificate.getIssuerX500Principal());
+        verify(keyMetadataService).saveNewKeyMetadata("Engineering-Issuer", initialAlias);
+        verify(keyMetadataService).saveNewKeyMetadata("Engineering-Issuer", newAlias);
+        verify(keyMetadataService, never()).saveNewKeyMetadata(ParticipantContext.DEFAULT_ID, initialAlias);
     }
 }

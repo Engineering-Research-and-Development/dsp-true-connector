@@ -49,7 +49,7 @@ public class IssuerSecurityFailClosedIT extends BaseIssuerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"test\"}"))
                 .andExpect(status().isUnauthorized());
-        verify(keyService, never()).rotateKeyAndUpdateMetadata(any(), any(), any());
+        verify(keyProvider, never()).rotate(any());
     }
 
     @Test

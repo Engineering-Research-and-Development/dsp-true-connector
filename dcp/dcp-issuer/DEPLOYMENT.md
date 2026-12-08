@@ -58,6 +58,13 @@ Place the generated `eckey-issuer.p12` file in:
 - `src/main/resources/` for standalone deployment
 - Mount as volume for Docker deployment
 
+The classpath keystore is an initial read-only source. When `/api/issuer/key/rotate` is used, DCP writes a
+filesystem overlay named `eckey-issuer.p12` under the application's working directory and uses it for subsequent
+signing and DID-document publication. The standalone Issuer image runs as UID `65534` from `/home/nobody`, so
+mount that overlay file read-write at `/home/nobody/eckey-issuer.p12` on persistent storage in production, or set
+`dcp.keystore.path` to an explicit persistent writable filesystem path. Ensure the mounted file is writable by UID
+`65534`. Do not use the TLS keystore or TLS CA for DCP signing keys.
+
 ### Step 2: Configure Application
 
 Edit `src/main/resources/application.properties`:
@@ -74,10 +81,12 @@ spring.data.mongodb.host=localhost
 spring.data.mongodb.port=27017
 spring.data.mongodb.database=issuer_db
 
-# Configure keystore
-issuer.keystore.path=classpath:eckey-issuer.p12
-issuer.keystore.password=your-secure-password
-issuer.keystore.alias=issuer
+# Configure the single DCP Issuer identity and its signing keystore
+dcp.participant.id=Engineering-Issuer
+dcp.keystore.path=classpath:eckey-issuer.p12
+dcp.keystore.password=${DCP_KEYSTORE_PASSWORD}
+dcp.keystore.alias=issuer
+dcp.key-grace-period=PT24H
 
 # Configure supported credentials
 issuer.credentials.supported[0].id=MembershipCredential
@@ -200,7 +209,7 @@ docker run -d \
   -e ISSUER_DID=did:web:yourdomain.com:issuer \
   -e ISSUER_BASE_URL=https://yourdomain.com \
   -e SPRING_DATA_MONGODB_HOST=mongodb \
-  -v /path/to/eckey-issuer.p12:/app/eckey-issuer.p12 \
+  -v /path/to/eckey-issuer.p12:/home/nobody/eckey-issuer.p12 \
   dcp-issuer:1.0.0
 ```
 
@@ -262,10 +271,9 @@ docker-compose down
    (see [Administration API users](#administration-api-users)). Without one, approve, reject and key
    rotation are unavailable.
 
-4. **Rotate Keys**: Configure automatic key rotation:
-   ```properties
-   issuer.keystore.rotation-days=90
-   ```
+4. **Rotate signing keys**: Administrators with `DCP_ISSUER_ADMIN` trigger rotation using
+   `POST /api/issuer/key/rotate`. Set `dcp.key-grace-period` long enough to cover the validity of
+   credentials signed by the retired key and DID-document cache propagation.
 
 5. **Environment Variables**: Store secrets in environment variables, not properties files:
    ```bash
@@ -305,7 +313,8 @@ docker-compose down
    mongodump --db issuer_db --out /backup/$(date +%Y%m%d)
    ```
 
-2. **Keystore Backup**: Securely backup `eckey-issuer.p12`
+2. **Keystore Backup**: Securely back up the active DCP keystore file or the classpath overlay; key rotation writes
+   the active alias and key material to that file.
 
 ## Troubleshooting
 

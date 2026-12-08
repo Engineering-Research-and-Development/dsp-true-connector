@@ -62,6 +62,7 @@ class StatusListControllerIT extends BaseIssuerIntegrationTest {
     void useDistinctSigningKey() throws Exception {
         ECKey key = new ECKeyGenerator(Curve.P_256).keyID(UUID.randomUUID().toString()).generate();
         when(keyService.getSigningJwk(any())).thenReturn(key);
+        when(keyProvider.activeSigningKey(any())).thenReturn(key);
     }
 
     @ParameterizedTest

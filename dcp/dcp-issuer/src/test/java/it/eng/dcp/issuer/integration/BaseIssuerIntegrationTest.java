@@ -5,6 +5,9 @@ import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import it.eng.dcp.common.config.DidDocumentConfig;
+import it.eng.dcp.common.participant.ParticipantContext;
+import it.eng.dcp.common.participant.ParticipantKeyProvider;
+import it.eng.dcp.common.participant.ParticipantKeyProvider.PublishedKey;
 import it.eng.dcp.common.service.KeyService;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +21,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -64,6 +69,9 @@ public class BaseIssuerIntegrationTest {
     @MockitoBean
     protected KeyService keyService;
 
+    @MockitoBean
+    protected ParticipantKeyProvider keyProvider;
+
     protected ECKey holderKeyPair;
     protected ECKey issuerKeyPair;
 
@@ -88,5 +96,8 @@ public class BaseIssuerIntegrationTest {
         // Mock KeyService to return a generated ECKey for ITs (workaround for missing p12)
         ECKey generatedKey = new ECKeyGenerator(Curve.P_256).keyID("test-key-id").generate();
         when(keyService.getSigningJwk(any(DidDocumentConfig.class))).thenReturn(generatedKey);
+        when(keyProvider.activeSigningKey(any(ParticipantContext.class))).thenReturn(generatedKey);
+        when(keyProvider.publishedKeys(any(ParticipantContext.class))).thenReturn(List.of(
+                new PublishedKey("test-key-id", generatedKey.toPublicJWK().toJSONObject(), true)));
     }
 }
