@@ -502,8 +502,15 @@ The adapter checks the tenant registry on every participant lookup, so a newly c
 available without restart and a disabled tenant is unusable on the next request. For path-routed DCP
 requests, the connector sets `TenantContextHolder` from the enabled participant and clears it when
 request processing ends. Unknown or disabled participants do not get another tenant's context and are
-rejected by DCP request handling. DCP participant administration allows a tenant `ROLE_ADMIN` only
+rejected by DCP request handling. Holder protocol routes use `/<tenantId>/dcp/**` in path mode; the
+routed DID is checked against the Self-Issued ID Token audience, so an unknown or disabled route gets
+404 before token processing and a mismatched audience gets 401. The tenant context filter skips
+`/api/**`; the existing `ApiTenantContextFilter` owns the authenticated caller's tenant context for
+Holder administration requests. DCP participant administration allows a tenant `ROLE_ADMIN` only
 for its own tenant; `ROLE_SUPER_ADMIN` is denied by the participant-admin authorization hook.
+`X-Tenant-Id` delegation does not grant cross-tenant access to DCP Holder administration; a tenant
+admin that supplies another tenant gets 403. Ordinary connector admin and tenant APIs keep their
+existing delegation behavior.
 
 `dcp.participant.resolver` remains `fixed` by default. The adapter is registered only when the DCP SPI
 is present and at least one of `dcp.holder.enabled` or `dcp.verifier.enabled` is enabled. Setting both

@@ -98,6 +98,23 @@ startup and creates the compound indexes leading with `participantContextId` for
 collections. `CachedStatusList` is the one exception: it is an in-memory cache of another issuer's
 public status-list document, never persisted, so it is not scoped.
 
+## Tenant-scoped Holder routes
+
+When the host sets `dcp.participant.resolver=path`, Holder protocol routes are served under the
+participant context ID, for example `POST /<participantContextId>/dcp/presentations/query` and
+`POST /<participantContextId>/dcp/credentials`. The connector resolves the enabled participant
+before Holder token validation; an unknown or disabled participant gets 404, and a token whose
+audience does not match the routed participant DID gets 401. Fixed mode keeps the existing unprefixed
+`/dcp/**` routes.
+
+Presentation lookups remain constrained by both the participant context ID and the authenticated
+holder DID for type and ID scopes. Credential delivery and status updates are persisted under the
+routed participant context. Holder administration endpoints under `/api/**` resolve the caller's
+tenant from the authenticated API context and pass it through `ParticipantAdminAuthorization`.
+Only a tenant-bound `ROLE_ADMIN` may administer its own participant; `ROLE_SUPER_ADMIN` is denied for
+DCP Holder administration. A tenant admin's `X-Tenant-Id` header cannot delegate these operations to
+another tenant; ordinary connector API delegation is unchanged.
+
 ## Presentation Query Authentication
 
 `POST /dcp/presentations/query` follows DCP v1.0.1 §5.3.1. The bearer token must be the Verifier's own
