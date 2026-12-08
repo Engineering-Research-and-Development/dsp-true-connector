@@ -1,6 +1,7 @@
 package it.eng.dcp.common.config;
 
 import it.eng.dcp.common.participant.AllowAllAdminsParticipantAdminAuthorization;
+import it.eng.dcp.common.participant.ContextParticipantKeyProvider;
 import it.eng.dcp.common.participant.DefaultParticipantKeyProvider;
 import it.eng.dcp.common.participant.FixedParticipantContextResolver;
 import it.eng.dcp.common.participant.ParticipantAdminAuthorization;
@@ -21,7 +22,7 @@ import java.util.Set;
 
 /**
  * Registers the default participant context SPI implementations. Each default is registered only when
- * the host does not define its own bean, so the single-participant behaviour needs no configuration.
+ * the host does not define its own bean, and the key provider follows the configured resolver mode.
  */
 @Configuration
 public class ParticipantContextConfiguration {
@@ -57,7 +58,7 @@ public class ParticipantContextConfiguration {
     }
 
     /**
-     * Default key provider wrapping {@link KeyService} and {@link KeyMetadataService}.
+     * Selects the default key provider for the configured participant resolver.
      *
      * @param keyService         key loading and rotation
      * @param keyMetadataService key lifecycle metadata
@@ -69,6 +70,9 @@ public class ParticipantContextConfiguration {
     @ConditionalOnMissingBean(ParticipantKeyProvider.class)
     public ParticipantKeyProvider participantKeyProvider(KeyService keyService, KeyMetadataService keyMetadataService,
                                                          DidDocumentConfig didDocumentConfig, DcpProperties properties) {
+        if (properties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH) {
+            return new ContextParticipantKeyProvider(keyService, keyMetadataService, didDocumentConfig, properties);
+        }
         return new DefaultParticipantKeyProvider(keyService, keyMetadataService, didDocumentConfig, properties);
     }
 

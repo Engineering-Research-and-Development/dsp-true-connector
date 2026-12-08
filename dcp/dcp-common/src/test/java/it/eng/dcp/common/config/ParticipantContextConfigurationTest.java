@@ -1,5 +1,7 @@
 package it.eng.dcp.common.config;
 
+import it.eng.dcp.common.participant.ContextParticipantKeyProvider;
+import it.eng.dcp.common.participant.DefaultParticipantKeyProvider;
 import it.eng.dcp.common.participant.FixedParticipantContextResolver;
 import it.eng.dcp.common.participant.ParticipantAdminAuthorization;
 import it.eng.dcp.common.participant.ParticipantContext;
@@ -67,11 +69,20 @@ class ParticipantContextConfigurationTest {
         runner.withUserConfiguration(ParticipantContextConfiguration.class).run(context -> {
             assertInstanceOf(SingleParticipantContextProvider.class, context.getBean(ParticipantContextProvider.class));
             assertInstanceOf(FixedParticipantContextResolver.class, context.getBean(ParticipantContextResolver.class));
-            assertInstanceOf(ParticipantKeyProvider.class, context.getBean(ParticipantKeyProvider.class));
+            assertInstanceOf(DefaultParticipantKeyProvider.class, context.getBean(ParticipantKeyProvider.class));
             assertInstanceOf(ParticipantAdminAuthorization.class, context.getBean(ParticipantAdminAuthorization.class));
             assertEquals("default", context.getBean(ParticipantContextProvider.class)
                     .find("default").map(ParticipantContext::id).orElseThrow());
         });
+    }
+
+    @Test
+    @DisplayName("path mode uses the context-driven key provider")
+    void pathKeyProvider() {
+        runner.withUserConfiguration(ParticipantContextConfiguration.class)
+                .withPropertyValues("dcp.participant.resolver=path")
+                .run(context -> assertInstanceOf(ContextParticipantKeyProvider.class,
+                        context.getBean(ParticipantKeyProvider.class)));
     }
 
     @Test
@@ -90,5 +101,24 @@ class ParticipantContextConfigurationTest {
             assertEquals(1, context.getBeansOfType(ParticipantContextProvider.class).size());
             assertSame(HostBeans.PROVIDER, context.getBean(ParticipantContextProvider.class));
         });
+    }
+
+    @Test
+    @DisplayName("a host key provider replaces the contextual default")
+    void hostKeyProviderWinsPathMode() {
+        runner.withUserConfiguration(HostKeyProvider.class, ParticipantContextConfiguration.class)
+                .withPropertyValues("dcp.participant.resolver=path")
+                .run(context -> assertSame(HostKeyProvider.PROVIDER,
+                        context.getBean(ParticipantKeyProvider.class)));
+    }
+
+    @Configuration
+    static class HostKeyProvider {
+        static final ParticipantKeyProvider PROVIDER = mock(ParticipantKeyProvider.class);
+
+        @Bean
+        ParticipantKeyProvider hostKeyProvider() {
+            return PROVIDER;
+        }
     }
 }
