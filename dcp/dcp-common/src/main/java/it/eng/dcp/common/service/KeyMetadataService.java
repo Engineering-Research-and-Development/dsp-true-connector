@@ -56,6 +56,32 @@ public class KeyMetadataService {
     }
 
     /**
+     * Copies a legacy single-participant key history into its configured participant context.
+     *
+     * @param legacyParticipantContextId the legacy context that owns the existing metadata
+     * @param participantContextId the configured participant context that will own the copied metadata
+     * @param gracePeriod the period of retired keys to retain for DID-document publication
+     * @return {@code true} when a legacy active key was copied
+     */
+    public boolean migrateLegacyKeyMetadata(String legacyParticipantContextId,
+                                            String participantContextId,
+                                            Duration gracePeriod) {
+        if (legacyParticipantContextId.equals(participantContextId)
+                || repository.findByParticipantContextIdAndActiveTrue(participantContextId).isPresent()) {
+            return false;
+        }
+        Optional<KeyMetadata> activeKey = repository.findByParticipantContextIdAndActiveTrue(
+                legacyParticipantContextId);
+        if (activeKey.isEmpty()) {
+            return false;
+        }
+        getRecentlyRetiredKeys(legacyParticipantContextId, gracePeriod)
+                .forEach(metadata -> rekeyKeyMetadata(participantContextId, metadata));
+        rekeyKeyMetadata(participantContextId, activeKey.get());
+        return true;
+    }
+
+    /**
      * Retrieves the currently active key metadata for the given participant context.
      *
      * @param participantContextId the owning participant context identifier
@@ -90,4 +116,21 @@ public class KeyMetadataService {
                 .sorted((a, b) -> b.getArchivedAt().compareTo(a.getArchivedAt()))
                 .toList();
     }
+
+    private void rekeyKeyMetadata(String targetParticipantContextId, KeyMetadata source) {
+        if (repository.findByParticipantContextIdAndAlias(targetParticipantContextId, source.getAlias()).isPresent()) {
+            return;
+        }
+        KeyMetadata migrated = KeyMetadata.Builder.newInstance()
+                .id(source.getId())
+                .participantContextId(targetParticipantContextId)
+                .alias(source.getAlias())
+                .createdAt(source.getCreatedAt())
+                .active(source.isActive())
+                .archived(source.isArchived())
+                .archivedAt(source.getArchivedAt())
+                .build();
+        repository.save(migrated);
+    }
+
 }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import it.eng.dcp.common.model.KeyMetadata;
 import it.eng.dcp.common.participant.ParticipantKeyProvider;
 import it.eng.dcp.common.repository.KeyMetadataRepository;
+import it.eng.dcp.common.service.KeyService;
 import it.eng.dcp.issuer.service.IssuerIdentity;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -71,6 +72,9 @@ class KeyRotationIT {
     private KeyMetadataRepository keyMetadataRepository;
 
     @Autowired
+    private KeyService keyService;
+
+    @Autowired
     private IssuerIdentity issuerIdentity;
 
     @Autowired
@@ -85,11 +89,17 @@ class KeyRotationIT {
     @Test
     void rotationApiUpdatesConfiguredIssuerKeyAndPublishesPreviousKeyDuringGracePeriod() throws Exception {
         assertThat(issuerIdentity.participant().id()).isEqualTo("Engineering-Issuer");
+        String legacyActiveAlias = keyService.rotateKeyAndUpdateMetadata(
+                "classpath:eckey-issuer.p12", "password", "issuer");
         JsonNode beforeRotation = getDidDocument();
         String oldVerificationMethodId = beforeRotation.path("verificationMethod").get(0).path("id").asText();
         KeyMetadata initialMetadata = keyMetadataRepository
                 .findByParticipantContextIdAndActiveTrue("Engineering-Issuer").orElseThrow();
-        assertThat(initialMetadata.getAlias()).isEqualTo("issuer");
+        assertThat(initialMetadata.getAlias()).isEqualTo(legacyActiveAlias);
+        assertThat(keyMetadataRepository.findByParticipantContextIdAndActiveTrue("default")).isEmpty();
+        assertThat(keyMetadataRepository.findByParticipantContextIdAndArchivedTrue("Engineering-Issuer"))
+                .extracting(KeyMetadata::getAlias)
+                .contains("issuer");
 
         String rotationResponse = mockMvc.perform(post("/api/issuer/key/rotate")
                         .with(httpBasic("issuer-admin", "issuer-admin-test-password")))
@@ -118,6 +128,7 @@ class KeyRotationIT {
     static void restoreWorkingDirectory() throws IOException {
         System.setProperty("user.dir", ORIGINAL_USER_DIR);
         Files.deleteIfExists(KEYSTORE_OVERLAY_DIRECTORY.resolve("eckey-issuer.p12"));
+        Files.deleteIfExists(KEYSTORE_OVERLAY_DIRECTORY.resolve("eckey-issuer.p12.lock"));
         Files.deleteIfExists(KEYSTORE_OVERLAY_DIRECTORY);
     }
 

@@ -141,6 +141,8 @@ class DefaultParticipantKeyProviderTest {
         ParticipantContext customId = new ParticipantContext("custom-participant", DID, new SigningKeyReference("eckey.p12", "holder"),
                 List.of(), Map.of(), null, ParticipantState.ENABLED);
         KeyPair active = newKeyPair();
+        when(keyMetadataService.migrateLegacyKeyMetadata("default", "custom-participant", Duration.ofHours(24)))
+                .thenReturn(true);
         when(keyService.loadOrCreateKeyPair(config, "custom-participant")).thenReturn(active);
         when(keyMetadataService.getRecentlyRetiredKeys("custom-participant", Duration.ofHours(24))).thenReturn(List.of());
         when(keyService.getKidFromPublicKey(config, active)).thenReturn("new-kid");
@@ -148,6 +150,7 @@ class DefaultParticipantKeyProviderTest {
 
         provider.publishedKeys(customId);
 
+        verify(keyMetadataService).migrateLegacyKeyMetadata("default", "custom-participant", Duration.ofHours(24));
         verify(keyMetadataService).getRecentlyRetiredKeys("custom-participant", Duration.ofHours(24));
         verify(keyMetadataService, never()).getRecentlyRetiredKeys("default", Duration.ofHours(24));
     }

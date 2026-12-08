@@ -24,19 +24,26 @@ Connector path mode stores tenant keys as distinct aliases in the DCP keystore c
 ```text
 /srv/true-connector/secrets/
 ├── dcp/
-│   └── connector-signing.p12   # DCP-only; active and retired key entries per tenant
+│   ├── connector-signing.p12      # DCP-only; active and retired key entries per tenant
+│   └── connector-signing.p12.lock # runtime lock file, created beside the keystore
 └── tls/
     └── connector-tls.p12      # TLS-only; never used for DCP signing
 ```
 
 Mount the DCP directory read-write on persistent storage, restrict it to the connector runtime user, and back it up
-securely. `dcp.key-grace-period` controls how long a retired public key remains in the DID document; do not remove a
-retired private-key entry from the keystore before the grace period expires. The public key is removed from the DID
-document after that period, but the retired keystore entry is not automatically deleted.
+securely. The key service uses an adjacent `.lock` file and a cross-process file lock to serialize first-use
+provisioning and rotation for replicas that share the same keystore. Use a shared filesystem that supports
+cross-process file locks, and mount the whole DCP directory so every replica sees the same lock file. The offline
+provisioning script does not acquire the runtime lock; run it before enabling the tenant or while the connector is
+stopped.
+
+`dcp.key-grace-period` controls how long a retired public key remains in the DID document; do not remove a retired
+private-key entry from the keystore before the grace period expires. The public key is removed from the DID document
+after that period, but the retired keystore entry is not automatically deleted.
 
 For multiple connector replicas, every instance must use the same persistent DCP keystore and MongoDB `key_metadata`
-records. The key-service lock is process-local, so serialize first-time tenant-key provisioning and key rotations
-across replicas that share a keystore.
+records. The runtime lock serializes file updates across cooperating instances; do not mount separate local copies
+of the signing keystore.
 
 ## Configure connector path mode
 
@@ -134,7 +141,9 @@ dcp.key-grace-period=PT24H
 ```
 
 Rotate this identity through `POST /api/issuer/key/rotate` using a principal with `DCP_ISSUER_ADMIN`. Separate
-standalone Issuer identities require separate deployments and keystores.
+standalone Issuer identities require separate deployments and keystores. On upgrade, if this Issuer previously stored
+its key metadata under the legacy `default` context ID, the default provider re-keys the active alias and recently
+retired aliases to the configured Issuer context before using them.
 
 The sample Issuer configuration uses `classpath:eckey-issuer.p12` as a read-only initial source. Rotation writes a
 filesystem overlay named `eckey-issuer.p12` under the application's working directory and prefers it on subsequent

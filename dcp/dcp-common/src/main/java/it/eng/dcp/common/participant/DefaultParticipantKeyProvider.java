@@ -47,6 +47,7 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
     @Override
     public ECKey activeSigningKey(ParticipantContext participant) {
         requireServed(participant);
+        migrateLegacyMetadata(participant);
         KeyPair active = keyService.loadOrCreateKeyPair(didDocumentConfig, participant.id());
         return keyService.getSigningJwk(didDocumentConfig, active);
     }
@@ -54,6 +55,7 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
     @Override
     public List<PublishedKey> publishedKeys(ParticipantContext participant) {
         requireServed(participant);
+        migrateLegacyMetadata(participant);
         List<PublishedKey> keys = new ArrayList<>();
         KeyPair active = keyService.loadOrCreateKeyPair(didDocumentConfig, participant.id());
         keys.add(toPublishedKey(active, true));
@@ -71,6 +73,7 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
     @Override
     public String rotate(ParticipantContext participant) {
         requireServed(participant);
+        migrateLegacyMetadata(participant);
         return keyService.rotateKeyAndUpdateMetadata(didDocumentConfig, participant.id());
     }
 
@@ -90,4 +93,11 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
         }
     }
 
+    private void migrateLegacyMetadata(ParticipantContext participant) {
+        if (!ParticipantContext.DEFAULT_ID.equals(participant.id())
+                && keyMetadataService.migrateLegacyKeyMetadata(ParticipantContext.DEFAULT_ID, participant.id(),
+                        properties.getKeyGracePeriod())) {
+            log.info("Migrated legacy DCP key metadata to configured participant '{}'", participant.id());
+        }
+    }
 }

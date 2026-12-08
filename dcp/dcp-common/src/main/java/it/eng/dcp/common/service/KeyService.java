@@ -22,10 +22,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.math.BigInteger;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.*;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
@@ -39,6 +42,8 @@ import java.util.Base64;
 import java.util.Enumeration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 import static java.util.UUID.randomUUID;
 
@@ -49,6 +54,7 @@ import static java.util.UUID.randomUUID;
 @Service
 public class KeyService {
     private static final Logger log = LoggerFactory.getLogger(KeyService.class);
+    private static final Map<Path, ReentrantLock> KEYSTORE_LOCKS = new ConcurrentHashMap<>();
 
     private final KeyMetadataService keyMetadataService;
     private final DcpAuditEventPublisher auditPublisher;
@@ -118,7 +124,12 @@ public class KeyService {
      * @param participantContextId the owning participant context identifier
      * @return the active key pair
      */
-    public synchronized KeyPair loadOrCreateKeyPair(DidDocumentConfig config, String participantContextId) {
+    public KeyPair loadOrCreateKeyPair(DidDocumentConfig config, String participantContextId) {
+        return withKeystoreLock(config.getKeystorePath(),
+                () -> loadOrCreateKeyPairLocked(config, participantContextId));
+    }
+
+    private KeyPair loadOrCreateKeyPairLocked(DidDocumentConfig config, String participantContextId) {
         return keyMetadataService.getActiveKeyMetadata(participantContextId)
                 .map(metadata -> loadKeyPair(config, metadata.getAlias()))
                 .orElseGet(() -> initializeParticipantKey(config, participantContextId));
@@ -172,7 +183,7 @@ public class KeyService {
         KeyStore keystore = loadKeyStoreForUpdate(config.getKeystorePath(), config.getKeystorePassword());
         try {
             if (!keystore.containsAlias(initialAlias)) {
-                rotateAndPersistKeyPair(config.getKeystorePath(), config.getKeystorePassword(), initialAlias);
+                rotateAndPersistKeyPairLocked(config.getKeystorePath(), config.getKeystorePassword(), initialAlias);
             }
             keyMetadataService.saveNewKeyMetadata(participantContextId, initialAlias);
             return loadKeyPair(config, initialAlias);
@@ -378,7 +389,14 @@ public class KeyService {
      * @param password     Keystore password
      * @param aliasPrefix  New key alias
      */
-    public synchronized void rotateAndPersistKeyPair(String keystorePath, String password, String aliasPrefix) {
+    public void rotateAndPersistKeyPair(String keystorePath, String password, String aliasPrefix) {
+        withKeystoreLock(keystorePath, () -> {
+            rotateAndPersistKeyPairLocked(keystorePath, password, aliasPrefix);
+            return null;
+        });
+    }
+
+    private void rotateAndPersistKeyPairLocked(String keystorePath, String password, String aliasPrefix) {
         log.debug("Starting key rotation: keystorePath={}, aliasPrefix={}", keystorePath, aliasPrefix);
         try {
             // Generate new EC key pair
@@ -504,13 +522,18 @@ public class KeyService {
      * @return the alias of the new key
      */
     @Transactional
-    public synchronized String rotateKeyAndUpdateMetadata(DidDocumentConfig config, String participantContextId) {
-        loadOrCreateKeyPair(config, participantContextId);
+    public String rotateKeyAndUpdateMetadata(DidDocumentConfig config, String participantContextId) {
+        return withKeystoreLock(config.getKeystorePath(),
+                () -> rotateKeyAndUpdateMetadataLocked(config, participantContextId));
+    }
+
+    private String rotateKeyAndUpdateMetadataLocked(DidDocumentConfig config, String participantContextId) {
+        loadOrCreateKeyPairLocked(config, participantContextId);
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         String alias = config.getKeystoreAlias() + "-" + timestamp + "-" + randomUUID().toString().substring(0, 8);
 
         // Rotate and persist the new key
-        rotateAndPersistKeyPair(config.getKeystorePath(), config.getKeystorePassword(), alias);
+        rotateAndPersistKeyPairLocked(config.getKeystorePath(), config.getKeystorePassword(), alias);
 
         keyMetadataService.saveNewKeyMetadata(participantContextId, alias);
 
@@ -525,6 +548,31 @@ public class KeyService {
                 alias, null);
 
         return alias;
+    }
+
+    private <T> T withKeystoreLock(String keystorePath, Supplier<T> operation) {
+        Path keystoreFile = writableKeystorePath(keystorePath).toAbsolutePath().normalize();
+        Path fileName = keystoreFile.getFileName();
+        if (fileName == null) {
+            throw new IllegalArgumentException("DCP keystore path must name a file");
+        }
+        ReentrantLock processLock = KEYSTORE_LOCKS.computeIfAbsent(keystoreFile, ignored -> new ReentrantLock());
+        processLock.lock();
+        try {
+            Path parent = keystoreFile.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Path lockFile = keystoreFile.resolveSibling(fileName + ".lock");
+            try (FileChannel channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                 FileLock lock = channel.lock()) {
+                return operation.get();
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to lock DCP keystore '" + keystorePath + "'", e);
+        } finally {
+            processLock.unlock();
+        }
     }
 
     // For testability: allow mocking the classloader
