@@ -43,6 +43,13 @@ The accepted design is in the spec
 (#439). This ADR records its participant context part. The endpoint zone security part is
 D-ARC-008 (#440).
 
+The standalone Issuer deployment boundary was clarified later by
+[D-ARC-009](D-ARC-009-standalone-dcp-issuer-single-participant.md): the participant-context SPI
+remains general, but the standalone `dcp-issuer` serves one configured Issuer identity. It does not
+implement participant-prefixed Issuer routes or multi-participant Issuer administration. This
+clarification does not change participant isolation for the Holder, Verifier or connector tenant
+contexts.
+
 ## Decision
 DCP gets its own, protocol-native **participant context**: the identity a request or a unit of work is
 served under. DCP code never sees a tenant. Single-participant is the case of one participant, so both
@@ -133,7 +140,9 @@ default) and the DSP protocol prefixes (`connector`, `catalog`, `negotiations`, 
   re-key those records.
 - MongoDB stays the persistence technology (D-TEC-001); no storage abstraction is introduced.
 - Status list IDs and URLs stay globally unambiguous because they are public; in multi-participant
-  mode the URL is `/<participantContextId>/<issuerBase>/status/{listId}`.
+  path-routed Issuer deployments the URL can be
+  `/<participantContextId>/<issuerBase>/status/{listId}`. The standalone Issuer remains fixed to one
+  identity and serves its status lists at `/issuer/status/{listId}` (D-ARC-009).
 - Replay protection, presentation rate limiting and consent are keyed by participant context ID plus
   the relevant DID. Replay protection is shared across replicas in MongoDB with a TTL index keyed by
   participant context ID and `jti` (#428); rate limiting stays per replica.

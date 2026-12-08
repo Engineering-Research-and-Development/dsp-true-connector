@@ -96,12 +96,16 @@ chains into the library without a configuration change.
   deployment guide asks for a bcrypt (or stronger) hash from a secret store.
 - **Brute force against HTTP Basic.** The Issuer has no lockout or rate limit. Mitigation: bcrypt makes
   each guess expensive; operators should put the administration API behind TLS and network restrictions.
-- **Multitenancy.** One administrator may act on every request. Per-participant authorization is the
-  participant admin authorization hook of spec #439 and is tracked in #426.
+- **Single Issuer identity.** An administrator may act on every request and status list belonging to
+  this standalone Issuer. This is intentional for its one-participant topology; Holder request
+  ownership is still enforced by the protocol status endpoint. Multiple independent Issuer identities
+  require separate deployments (D-ARC-009); participant-routed Issuer administration in #426 is not
+  part of the supported standalone deployment.
 
 ## Related
 - Decisions: D-ARC-008 Endpoint zone security (PR #451, records the zone design and the library security
-  contract this decision implements for the standalone Issuer)
+  contract this decision implements for the standalone Issuer); D-ARC-009 (single-participant Issuer
+  deployment)
 - Docs: [doc/security.md](../../security.md#dcp-issuer-administration-api-standalone-issuer),
   [dcp/dcp-issuer/DEPLOYMENT.md](../../../dcp/dcp-issuer/DEPLOYMENT.md#administration-api-users),
   [dcp/dcp-issuer/API.md](../../../dcp/dcp-issuer/API.md#authentication),
