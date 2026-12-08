@@ -6,14 +6,15 @@ import it.eng.dcp.common.config.ParticipantContextConfiguration;
 import it.eng.dcp.common.participant.ParticipantAdminAuthorization;
 import it.eng.dcp.common.participant.ParticipantContextProvider;
 import it.eng.dcp.common.participant.ParticipantContextResolver;
-import it.eng.dcp.common.participant.PathParticipantContextResolver;
 import it.eng.dcp.common.service.KeyMetadataService;
 import it.eng.dcp.common.service.KeyService;
 import it.eng.tools.repository.TenantRepository;
+import it.eng.tools.service.TenantContextHolder;
 import it.eng.tools.service.TenantParticipantIdPolicy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.util.List;
 
@@ -29,8 +30,7 @@ class TenantParticipantContextConfigurationTest {
             .withUserConfiguration(TenantParticipantContextConfiguration.class)
             .withBean(TenantRepository.class, () -> mock(TenantRepository.class))
             .withBean(DcpProperties.class, DcpProperties::new)
-            .withBean(DidDocumentConfig.class, this::didDocumentConfig)
-            .withBean(ParticipantContextResolver.class, this::pathResolver);
+            .withBean(DidDocumentConfig.class, this::didDocumentConfig);
 
     @Test
     @DisplayName("path mode registers tenant participant adapter beans by default")
@@ -53,6 +53,27 @@ class TenantParticipantContextConfigurationTest {
                             .isInstanceOf(TenantParticipantContextProvider.class);
                     assertThat(context.getBean(ParticipantAdminAuthorization.class))
                             .isInstanceOf(TenantParticipantAdminAuthorization.class);
+                    assertThat(context.getBean(ParticipantContextResolver.class))
+                            .isInstanceOf(TenantParticipantContextResolver.class);
+                });
+    }
+
+    @Test
+    @DisplayName("a Holder administration request resolves the authenticated tenant")
+    void holderAdministrationRequestResolvesAuthenticatedTenant() {
+        contextRunner.withPropertyValues("dcp.participant.resolver=path")
+                .run(context -> {
+                    TenantContextHolder.setTenantId("tenant-a");
+                    try {
+                        assertThat(context.getBean(ParticipantContextResolver.class)
+                                .resolve(new MockHttpServletRequest("GET", "/api/v1/dcp/issuer-metadata")))
+                                .contains("tenant-a");
+                        assertThat(context.getBean(ParticipantContextResolver.class)
+                                .resolve(new MockHttpServletRequest("GET", "/api/did")))
+                                .contains("tenant-a");
+                    } finally {
+                        TenantContextHolder.clear();
+                    }
                 });
     }
 
@@ -114,13 +135,6 @@ class TenantParticipantContextConfigurationTest {
                         .endpointPath("/dcp")
                         .build()))
                 .build();
-    }
-
-    private ParticipantContextResolver pathResolver() {
-        DcpProperties properties = new DcpProperties();
-        properties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
-        return new PathParticipantContextResolver(
-                properties.basePaths(), properties.getParticipant().getReservedIds());
     }
 
     private ApplicationContextRunner contextRunnerWithDcpDefaults() {

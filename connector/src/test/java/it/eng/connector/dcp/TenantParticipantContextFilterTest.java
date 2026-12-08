@@ -4,6 +4,7 @@ import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.participant.ParticipantContextProvider;
 import it.eng.dcp.common.participant.ParticipantContextResolver;
 import it.eng.dcp.common.participant.ParticipantState;
+import it.eng.dcp.common.participant.PathParticipantContextResolver;
 import it.eng.dcp.common.participant.SigningKeyReference;
 import it.eng.tools.service.TenantContextHolder;
 import jakarta.servlet.ServletException;
@@ -20,6 +21,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -97,6 +99,25 @@ class TenantParticipantContextFilterTest {
                 (servletRequest, servletResponse) -> tenantDuringRequest.set(TenantContextHolder.getTenantId()));
 
         assertNull(tenantDuringRequest.get());
+        verify(provider, never()).findEnabled("tenant-a");
+    }
+
+    @Test
+    @DisplayName("a Holder administration request preserves the tenant set by API authentication")
+    void holderAdministrationRequestPreservesAuthenticatedTenantContext() throws Exception {
+        request = new MockHttpServletRequest("GET", "/api/did");
+        filter = new TenantParticipantContextFilter(
+                new TenantParticipantContextResolver(
+                        new PathParticipantContextResolver(Set.of("dcp", "issuer"), Set.of()),
+                        List.of("/api/did/**")),
+                provider);
+        TenantContextHolder.setTenantId("tenant-a");
+        AtomicReference<String> tenantDuringRequest = new AtomicReference<>();
+
+        filter.doFilter(request, response,
+                (servletRequest, servletResponse) -> tenantDuringRequest.set(TenantContextHolder.getTenantId()));
+
+        assertEquals("tenant-a", tenantDuringRequest.get());
         verify(provider, never()).findEnabled("tenant-a");
     }
 

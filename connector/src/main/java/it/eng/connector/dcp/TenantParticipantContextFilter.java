@@ -56,13 +56,24 @@ public class TenantParticipantContextFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Skips requests that do not resolve to a path-addressed DCP participant.
+     * Skips administration requests and requests without a path-addressed DCP participant.
+     *
+     * <p>The API security filter owns tenant context for administration requests; this filter must not clear it.
      *
      * @param request the current HTTP request
-     * @return {@code true} when the request addresses no participant
+     * @return {@code true} when the request is an API request or addresses no path participant
      */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return resolver.resolve(request).isEmpty();
+        return isApiRequest(request) || resolver.resolve(request).isEmpty();
+    }
+
+    private static boolean isApiRequest(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath + "/")) {
+            path = path.substring(contextPath.length());
+        }
+        return "/api".equals(path) || path.startsWith("/api/");
     }
 }

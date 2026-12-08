@@ -69,8 +69,9 @@ modes share one code path and one data layout.
 - **Single-participant defaults**: each SPI has a default registered only when the host defines none.
   The default provider is built from the existing `dcp.*` properties and has the participant context
   ID `default`; the default resolver is `fixed`; the default admin authorization allows any
-  authenticated admin to act on the single participant. Existing single-tenant configuration stays
-  valid unchanged.
+  authenticated admin to act on the single participant. In connector path mode, Holder administration
+  is stricter: only a tenant-bound `ROLE_ADMIN` may administer its own participant, and
+  `ROLE_SUPER_ADMIN` is denied. Existing single-tenant configuration stays valid unchanged.
 
 **Identity, DID documents and routes.**
 
@@ -104,6 +105,10 @@ modes share one code path and one data layout.
   **401**. A missing access token on a Credential Service query is also 401 (#407).
 - An authenticated administration principal acting on a participant it is not authorized for:
   **403**.
+- Holder administration requests under `/api/**` resolve the caller's enabled tenant participant
+  from the authenticated API context. Only that tenant's `ROLE_ADMIN` may act; a tenant admin's
+  `X-Tenant-Id` header cannot delegate DCP Holder administration to another tenant, and
+  `ROLE_SUPER_ADMIN` is denied.
 - Credential request status queried by anyone but the client that created the request: **404**, so
   existence is not revealed (#409).
 
@@ -155,7 +160,8 @@ points from the connector to DCP only. The connector supplies, as wiring in `con
   trusted issuers and issuer metadata come from tenant-scoped configuration;
 - the `path` resolver;
 - a participant admin authorization hook built on the connector's existing tenant binding: a tenant
-  admin acts only on its own tenant, a super admin on every tenant;
+  `ROLE_ADMIN` acts only on its own tenant; `ROLE_SUPER_ADMIN` is denied for DCP Holder participant
+  administration. This is narrower than the connector's ordinary admin API delegation policy;
 - the connector's tenant context set from the resolved and authenticated participant, so
   connector-side code (audit, dashboard) attributes DCP work to the tenant.
 
@@ -198,7 +204,9 @@ path (`did:web:connector-a%3A8080:connectora` → `/connectora/did.json`), so se
 DID points keeps them resolving once the resolver honours the path. Path routing reuses the connector's
 existing tenant-prefixed routing and lets the participant be resolved and rejected before token
 validation; binding `aud` to the routed participant stops a token issued for tenant A from being used
-against tenant B.
+against tenant B. Holder administration deliberately uses the authenticated caller's tenant context
+rather than `X-Tenant-Id` delegation: a super-admin has no tenant-bound participant authority on
+these APIs, so the connector denies `ROLE_SUPER_ADMIN`.
 
 Required `participantContextId` fields, scoped repository methods without an unscoped `findAll`, and
 explicit context parameters make isolation structural rather than a convention each caller must
@@ -227,6 +235,8 @@ before it becomes the default.
   migration.
 - More reserved IDs: tenants cannot be named `api`, `actuator`, `.well-known`, `dcp`, `issuer` (or the
   configured base paths) or a DSP protocol prefix.
+- Connector super-admins cannot use DCP Holder administration; a tenant-bound `ROLE_ADMIN` is
+  required, while ordinary connector API delegation remains unchanged.
 - Single-tenant connectors that switch to `path` after #448 get a new, tenant DID; remote participants
   that trusted the old DID must be updated. Operators who need the old DID keep `fixed`.
 - Replay protection becomes a MongoDB round trip per token instead of an in-memory lookup.
@@ -250,5 +260,5 @@ before it becomes the default.
 
 ## Related
 - Decisions: [D-ARC-001](D-ARC-001-multi-module-maven-structure.md), [D-ARC-004](D-ARC-004-trusted-issuers-from-config-and-tenant-registry.md), [D-ARC-005](D-ARC-005-internal-call-zone-with-in-memory-key.md), [D-ARC-006](D-ARC-006-per-realm-role-allow-list-and-per-tenant-realm-credentials.md), [D-TEC-001](../technical/D-TEC-001-mongodb-persistence.md), [D-TEC-005](../technical/D-TEC-005-programmatic-startup-indexes.md), [D-TEC-016](../../../dcp/doc/decisions/D-TEC-016-temporary-did-document-key-publication.md), [D-TEC-017](../../../dcp/doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md). D-ARC-008 (endpoint zone security, #440) is the companion decision.
-- Docs: [SPEC_DCP_PARTICIPANT_CONTEXT_AND_ZONE_SECURITY.md](../../../dcp/doc/SPEC_DCP_PARTICIPANT_CONTEXT_AND_ZONE_SECURITY.md), [DCP_SPEC_GAPS.md](../../../dcp/doc/DCP_SPEC_GAPS.md#multitenancy-implementation-gaps), [multi-tenant-technical.md](../../multi-tenant-technical.md), [glossary](../../glossary.md#participant-context)
+- Docs: [SPEC_DCP_PARTICIPANT_CONTEXT_AND_ZONE_SECURITY.md](../../../dcp/doc/SPEC_DCP_PARTICIPANT_CONTEXT_AND_ZONE_SECURITY.md), [DCP_SPEC_GAPS.md](../../../dcp/doc/DCP_SPEC_GAPS.md#multitenancy-implementation-gaps), [security.md](../../security.md#dcp-tenant-identity-and-request-context), [multi-tenant-technical.md](../../multi-tenant-technical.md), [glossary](../../glossary.md#participant-context)
 - Tickets: #423 (this decision), #439 (spec), #397 (roadmap), #441, #442, #443, #444, #448, #424–#428
