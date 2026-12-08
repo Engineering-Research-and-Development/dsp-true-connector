@@ -3,6 +3,7 @@ package it.eng.dcp.common.service;
 import it.eng.dcp.common.model.KeyMetadata;
 import it.eng.dcp.common.repository.KeyMetadataRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +30,7 @@ public class KeyMetadataService {
      * @param alias                The alias of the new key
      * @return The saved KeyMetadata
      */
+     @Transactional
     public KeyMetadata saveNewKeyMetadata(String participantContextId, String alias) {
         // Mark previous active key as inactive and archived (preserve its id for revocation checks)
         repository.findByParticipantContextIdAndActiveTrue(participantContextId).ifPresent(meta -> {
@@ -63,6 +65,7 @@ public class KeyMetadataService {
      * @param gracePeriod the period of retired keys to retain for DID-document publication
      * @return {@code true} when a legacy active key was copied
      */
+    @Transactional
     public boolean migrateLegacyKeyMetadata(String legacyParticipantContextId,
                                             String participantContextId,
                                             Duration gracePeriod) {

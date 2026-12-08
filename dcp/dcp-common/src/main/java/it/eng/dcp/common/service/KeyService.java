@@ -16,7 +16,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -504,7 +503,6 @@ public class KeyService {
      * @param exitingAlias The existing alias to base the new alias on
      * @return The new key alias
      */
-    @Transactional
     public String rotateKeyAndUpdateMetadata(String keystorePath, String password, String exitingAlias) {
         DidDocumentConfig config = DidDocumentConfig.builder()
                 .keystorePath(keystorePath)
@@ -521,7 +519,6 @@ public class KeyService {
      * @param participantContextId the owning participant context identifier
      * @return the alias of the new key
      */
-    @Transactional
     public String rotateKeyAndUpdateMetadata(DidDocumentConfig config, String participantContextId) {
         return withKeystoreLock(config.getKeystorePath(),
                 () -> rotateKeyAndUpdateMetadataLocked(config, participantContextId));

@@ -58,6 +58,7 @@ dcp.key-grace-period=PT24H
 ```
 
 Store `DCP_KEYSTORE_PASSWORD` in the deployment's secret manager. Do not commit the password or a production keystore.
+Keep this DCP-only keystore outside the TLS `/cert` mount.
 The configured alias is the prefix used for tenant aliases. A participant context ID comes from `Tenant.id`, not
 `Tenant.participantId` or the participant DID. In path mode the connector maps a context ID to its DID, for example
 `tenant-a` to `did:web:<configured-host>:tenant-a`. See [connector tenant participant context](connector-tenant-participant-context.md)

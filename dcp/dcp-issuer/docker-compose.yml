@@ -18,9 +18,9 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_DATA_MONGODB_PORT=27017
       - SPRING_DATA_MONGODB_DATABASE=issuer_db
-      - ISSUER_KEYSTORE_PATH=/cert/eckey-issuer.p12
-      - ISSUER_KEYSTORE_PASSWORD=password
-      - ISSUER_KEYSTORE_ALIAS=issuer
+      - DCP_KEYSTORE_PATH=/home/nobody/data/dcp/issuer-signing.p12
+      - DCP_KEYSTORE_PASSWORD=password
+      - DCP_KEYSTORE_ALIAS=issuer
       # Spring Boot will automatically look for application.properties in /config/ due to classpath
       - SPRING_CONFIG_LOCATION=optional:classpath:/,optional:file:/config/
     volumes:
@@ -28,6 +28,7 @@ services:
       - ./config:/config
       # Mount external cert directory for .p12 keystores and certificates
       - ./cert:/cert
+      - dcp-issuer-signing:/home/nobody/data/dcp
     depends_on:
       mongodb:
         condition: service_healthy
@@ -67,6 +68,8 @@ networks:
     name: dcp-network
 
 volumes:
+  dcp-issuer-signing:
+    driver: local
   mongodb-data:
     driver: local
   mongodb-config:

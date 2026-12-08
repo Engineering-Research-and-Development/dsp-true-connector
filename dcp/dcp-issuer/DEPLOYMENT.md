@@ -63,7 +63,8 @@ filesystem overlay named `eckey-issuer.p12` under the application's working dire
 signing and DID-document publication. The standalone Issuer image runs as UID `65534` from `/home/nobody`, so
 mount that overlay file read-write at `/home/nobody/eckey-issuer.p12` on persistent storage in production, or set
 `dcp.keystore.path` to an explicit persistent writable filesystem path. Ensure the mounted file is writable by UID
-`65534`. Do not use the TLS keystore or TLS CA for DCP signing keys.
+`65534`. The included Docker Compose configuration uses a dedicated DCP volume at
+`/home/nobody/data/dcp/issuer-signing.p12`. Do not use the TLS keystore or TLS CA for DCP signing keys.
 
 ### Step 2: Configure Application
 
