@@ -14,9 +14,7 @@ import java.util.List;
 
 /**
  * Default key provider for the single configured participant: wraps {@link KeyService} and
- * {@link KeyMetadataService}, which keep the key pairs in the configured PKCS12 keystore. In path mode it
- * temporarily publishes that configured public key for matching participant key references, but does not sign
- * or rotate keys for those participants.
+ * {@link KeyMetadataService}, which keep the key pairs in the configured PKCS12 keystore.
  */
 @Slf4j
 public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
@@ -41,28 +39,27 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
         this.didDocumentConfig = didDocumentConfig;
         this.properties = properties;
         if (properties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH) {
-            log.warn("Path participant resolution is active without a per-participant key provider. "
-                    + "Tenant DID documents temporarily publish the configured shared public key; "
-                    + "tenant signing and rotation remain unavailable until #427.");
+            log.warn("Path participant resolution is active without a tenant key provider. "
+                    + "The default key provider serves only the configured participant.");
         }
     }
 
     @Override
     public ECKey activeSigningKey(ParticipantContext participant) {
         requireServed(participant);
-        return keyService.getSigningJwk(didDocumentConfig);
+        migrateLegacyMetadata(participant);
+        KeyPair active = keyService.loadOrCreateKeyPair(didDocumentConfig, participant.id());
+        return keyService.getSigningJwk(didDocumentConfig, active);
     }
 
     @Override
     public List<PublishedKey> publishedKeys(ParticipantContext participant) {
-        requirePublicKeyPublication(participant);
+        requireServed(participant);
+        migrateLegacyMetadata(participant);
         List<PublishedKey> keys = new ArrayList<>();
-        KeyPair active = keyService.loadKeyPairWithActiveAlias(didDocumentConfig);
+        KeyPair active = keyService.loadOrCreateKeyPair(didDocumentConfig, participant.id());
         keys.add(toPublishedKey(active, true));
-        // Key metadata is not yet wired to a per-request participant context (see #427); KeyService
-        // reads/writes it under the single configured participant's default context id, so retired-key
-        // lookup must use the same id to find the keys KeyService actually persisted.
-        for (KeyMetadata retired : keyMetadataService.getRecentlyRetiredKeys(ParticipantContext.DEFAULT_ID,
+        for (KeyMetadata retired : keyMetadataService.getRecentlyRetiredKeys(participant.id(),
                 properties.getKeyGracePeriod())) {
             try {
                 keys.add(toPublishedKey(keyService.loadKeyPair(didDocumentConfig, retired.getAlias()), false));
@@ -76,8 +73,8 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
     @Override
     public String rotate(ParticipantContext participant) {
         requireServed(participant);
-        return keyService.rotateKeyAndUpdateMetadata(didDocumentConfig.getKeystorePath(),
-                didDocumentConfig.getKeystorePassword(), didDocumentConfig.getKeystoreAlias());
+        migrateLegacyMetadata(participant);
+        return keyService.rotateKeyAndUpdateMetadata(didDocumentConfig, participant.id());
     }
 
     private PublishedKey toPublishedKey(KeyPair keyPair, boolean active) {
@@ -86,23 +83,21 @@ public class DefaultParticipantKeyProvider implements ParticipantKeyProvider {
     }
 
     private void requireServed(ParticipantContext participant) {
+        SigningKeyReference configuredKey = new SigningKeyReference(
+                didDocumentConfig.getKeystorePath(), didDocumentConfig.getKeystoreAlias());
         if (participant == null || !participant.isEnabled()
-                || !participant.did().equals(didDocumentConfig.getDid())) {
+                || !participant.id().equals(properties.getParticipant().getId())
+                || !participant.did().equals(didDocumentConfig.getDid())
+                || !participant.signingKey().equals(configuredKey)) {
             throw new IllegalArgumentException("Participant is not served by the default key provider");
         }
     }
 
-    private void requirePublicKeyPublication(ParticipantContext participant) {
-        if (participant == null || !participant.isEnabled()) {
-            throw new IllegalArgumentException("Participant is not served by the default key provider");
-        }
-        boolean isConfiguredParticipant = participant.did().equals(didDocumentConfig.getDid());
-        SigningKeyReference configuredKey = new SigningKeyReference(
-                didDocumentConfig.getKeystorePath(), didDocumentConfig.getKeystoreAlias());
-        boolean sharesConfiguredKey = properties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH
-                && configuredKey.equals(participant.signingKey());
-        if (!isConfiguredParticipant && !sharesConfiguredKey) {
-            throw new IllegalArgumentException("Participant is not served by the default key provider");
+    private void migrateLegacyMetadata(ParticipantContext participant) {
+        if (!ParticipantContext.DEFAULT_ID.equals(participant.id())
+                && keyMetadataService.migrateLegacyKeyMetadata(ParticipantContext.DEFAULT_ID, participant.id(),
+                        properties.getKeyGracePeriod())) {
+            log.info("Migrated legacy DCP key metadata to configured participant '{}'", participant.id());
         }
     }
 }

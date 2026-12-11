@@ -93,9 +93,9 @@ The keystore holds the EC key pair used for signing self-issued ID tokens and fo
 
 | Property | Required | Default | Description |
 |---|---|---|---|
-| `dcp.keystore.path` | No | `eckey.p12` | Path to the PKCS#12 keystore file. Can be a classpath resource (`classpath:eckey.p12`) or an absolute filesystem path. |
+| `dcp.keystore.path` | No | `eckey.p12` | PKCS#12 keystore path. A classpath resource (for example `classpath:eckey.p12`) is a read-only initial source; rotations write and then prefer a filesystem overlay at the resource-relative path under the application's working directory. Mount that file persistently in production, or set this property to a persistent writable filesystem path. |
 | `dcp.keystore.password` | No | `password` | Password to open the keystore. |
-| `dcp.keystore.alias` | No | `dsptrueconnector` | Alias of the EC key entry inside the keystore. The active alias can also be managed at runtime via the key rotation API; this value is the fallback when no active key metadata is stored in MongoDB. |
+| `dcp.keystore.alias` | No | `dsptrueconnector` | Initial alias in fixed mode and alias prefix in connector path mode. Path mode appends `-` and the lowercase hexadecimal UTF-8 bytes of the tenant context ID. The active alias is managed in participant-scoped MongoDB metadata after initialization and rotation. |
 
 > **Security:** Change `dcp.keystore.password` from the default value in any non-development environment.
 
@@ -376,17 +376,17 @@ With only the properties above a DCP node serves one participant, `default`, wit
 | Property | Required | Default | Description |
 |---|---|---|---|
 | `dcp.participant.resolver` | No | `fixed` | `fixed`: every request addresses the single participant. `path`: the participant context ID is the path segment before the DCP base path (`/<participantContextId>/dcp/...`, `/<participantContextId>/issuer/...`) or the DID route (`/<participantContextId>/did.json`); an unscoped request resolves to no participant. |
-| `dcp.participant.id` | No | `default` | ID of the single participant context built from the `dcp.*` properties. |
+| `dcp.participant.id` | No | `default` | ID of the single configured participant when `dcp.participant.resolver=fixed`. Path-mode connector contexts are resolved from tenant IDs instead. |
 | `dcp.participant.reserved-ids` | No | `internal`, `api`, `actuator`, `.well-known`, `connector`, `catalog`, `negotiations`, `transfers`, `consumer` | IDs the path resolver never resolves, because they collide with zone prefixes. The configured base paths are always reserved as well. |
 | `dcp.base-path.dcp` | No | `dcp` | Base path of the Holder / Credential Service endpoints. |
 | `dcp.base-path.issuer` | No | `issuer` | Base path of the Issuer endpoints, including the status lists. |
-| `dcp.key-grace-period` | No | `PT24H` | How long the public key of a rotated signing key stays published in the DID document, so tokens signed just before the rotation still verify. |
+| `dcp.key-grace-period` | No | `PT24H` | How long a retired public key stays published in the DID document. Set it to at least the validity horizon of credentials signed with the key, plus token and DID-cache propagation time. |
 
 An unknown or disabled participant gets `404` before any token validation. A host that defines its own `ParticipantContextProvider`, `ParticipantContextResolver`, `ParticipantKeyProvider` or `ParticipantAdminAuthorization` bean replaces the default of that type.
 
 In the TRUE Connector, `dcp.participant.resolver=path` activates the tenant participant adapter: enabled tenant IDs become participant IDs and are checked against the tenant registry on every lookup. The adapter is registered only when the DCP SPI is present and at least one of `dcp.holder.enabled` or `dcp.verifier.enabled` is `true` (both default to `true`). With the default `fixed` resolver, connector behavior remains single-participant. Disabling both DCP modules prevents the adapter from registering; it does not remove the DCP libraries from the connector classpath.
 
-Until #427 adds per-participant keys, path-mode DID documents temporarily publish the configured public key for tenant contexts that use the same keystore and alias. Tenant signing and rotation remain unavailable through the default provider. See [DID document resolution and serving](doc/did-document-resolution.md) and [D-TEC-016](doc/decisions/D-TEC-016-temporary-did-document-key-publication.md).
+In connector path mode, the tenant key provider assigns each participant a distinct alias in the configured DCP keystore and initializes its key on first use. Key metadata and rotation are scoped by participant context ID; DID documents publish the active key and keys retired within the grace period. In fixed mode, including the standalone Issuer, the default provider serves only the configured `dcp.participant.id`; the Issuer remains one identity with no request-based participant routing. DCP signing keys are self-signed and separate from the TLS key and CA. See [DID document resolution and serving](doc/did-document-resolution.md), [DCP common](dcp-common/README.md#participant-context), and the [participant signing-key operations guide](doc/participant-key-management.md).
 
 Removing those libraries from the base connector and publishing DCP independently is tracked in #473.
 

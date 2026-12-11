@@ -13,7 +13,9 @@ import it.eng.tools.model.Tenant;
 import it.eng.tools.repository.TenantRepository;
 import org.springframework.util.StringUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,7 +75,8 @@ public class TenantParticipantContextProvider implements ParticipantContextProvi
         return new ParticipantContext(
                 tenant.getId(),
                 did,
-                new SigningKeyReference(didDocumentConfig.getKeystorePath(), didDocumentConfig.getKeystoreAlias()),
+                new SigningKeyReference(didDocumentConfig.getKeystorePath(),
+                        tenantKeyAlias(didDocumentConfig.getKeystoreAlias(), tenant.getId())),
                 serviceEntries,
                 trustedIssuers,
                 new IssuerMetadataConfiguration(issuerLocation),
@@ -89,6 +92,10 @@ public class TenantParticipantContextProvider implements ParticipantContextProvi
      */
     public static String tenantDid(DidDocumentConfig didDocumentConfig, String tenantId) {
         return DidUrlConverter.convertUrlToDid(didDocumentConfig.getEffectiveBaseUrl()) + ":" + tenantId;
+    }
+
+    static String tenantKeyAlias(String aliasPrefix, String tenantId) {
+        return aliasPrefix + "-" + HexFormat.of().formatHex(tenantId.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String serviceEndpoint(String baseUrl,

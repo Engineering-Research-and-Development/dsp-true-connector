@@ -72,6 +72,7 @@ final class DefaultKeyProviderFixture {
         DidDocumentConfig config = DidDocumentConfig.builder().did(did).keystorePath(keystore.toString())
                 .keystorePassword(PASSWORD).keystoreAlias(alias).serviceEntries(List.of()).build();
         DcpProperties properties = new DcpProperties();
+        properties.getParticipant().setId(participantId);
         properties.setKeyGracePeriod(GRACE_PERIOD);
         // Without a registered active key, the first rotation would not retire the initial key
         metadataService.saveNewKeyMetadata(participantId, alias);

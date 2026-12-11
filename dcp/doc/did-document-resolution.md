@@ -2,9 +2,10 @@
 
 This note describes how DCP `did:web` identifiers map to DID document URLs and how the DCP modules serve the
 document for the participant context selected by a request. The participant-context architecture is recorded in
-[D-ARC-007](../../doc/decisions/architecture/D-ARC-007-dcp-participant-context.md). The temporary path-mode key
-publication boundary is recorded in [D-TEC-016](decisions/D-TEC-016-temporary-did-document-key-publication.md);
-the fixed-mode root compatibility alias is recorded in [D-TEC-017](decisions/D-TEC-017-fixed-mode-root-did-compatibility.md).
+[D-ARC-007](../../doc/decisions/architecture/D-ARC-007-dcp-participant-context.md). Connector path mode uses
+participant-specific signing keys; the standalone Issuer remains fixed to one configured identity under
+[D-ARC-009](../../doc/decisions/architecture/D-ARC-009-standalone-dcp-issuer-single-participant.md). The fixed-mode
+root compatibility alias is recorded in [D-TEC-017](decisions/D-TEC-017-fixed-mode-root-did-compatibility.md).
 
 ## Resolving a `did:web` identifier
 
@@ -74,10 +75,13 @@ The connector supplies the path-based resolver and tenant-backed participant pro
 configuration. The DCP common module remains independent of connector tenant types; it depends only on the
 participant-context SPI.
 
-## Temporary path-mode key behavior
+## Participant signing keys
 
-Until #427 adds per-participant keys, path-mode DID documents temporarily publish the configured public key when
-the tenant context references the same keystore and alias. The document's verification method and JWK `kid` are
-qualified with that tenant's DID. This exception is limited to public-key publication: the default provider still
-does not sign tokens or rotate keys for tenant contexts. Do not treat path mode as ready for tenant DCP signing or
-rotation until #427 replaces this bridge with distinct keys. See [D-TEC-016](decisions/D-TEC-016-temporary-did-document-key-publication.md).
+In connector path mode, `TenantParticipantKeyProvider` uses a distinct alias for each tenant in the configured DCP
+keystore. A tenant key is created on first use; signing, key rotation, key metadata and DID-document publication use
+the routed participant context. A retired public key remains published for `dcp.key-grace-period`.
+
+The default provider serves only the participant configured by `dcp.participant.id`. The standalone Issuer uses
+that provider through `IssuerIdentity` for its one configured identity and does not resolve an Issuer participant
+from request paths or Holder data. DCP signing key pairs use self-signed certificates only as PKCS#12 containers;
+they are separate from TLS keys and are never issued by the TLS CA.

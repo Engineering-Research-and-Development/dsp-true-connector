@@ -49,11 +49,16 @@ class TenantDidDocumentIT extends BaseIntegrationTest {
     void createTenantFixtures() throws Exception {
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("EC");
         keyPairGenerator.initialize(256);
-        KeyPair keyPair = keyPairGenerator.generateKeyPair();
-        when(keyService.loadKeyPairWithActiveAlias(any(DidDocumentConfig.class))).thenReturn(keyPair);
-        when(keyService.getKidFromPublicKey(any(DidDocumentConfig.class), eq(keyPair))).thenReturn("shared-kid");
-        when(keyService.convertPublicKeyToJWK(any(DidDocumentConfig.class), eq(keyPair)))
-                .thenReturn(Map.of("kty", "EC", "kid", "did:web:localhost%3A8080:consumer#shared-kid"));
+        KeyPair tenantAKey = keyPairGenerator.generateKeyPair();
+        KeyPair tenantBKey = keyPairGenerator.generateKeyPair();
+        when(keyService.loadOrCreateKeyPair(any(DidDocumentConfig.class), eq(TENANT_A))).thenReturn(tenantAKey);
+        when(keyService.loadOrCreateKeyPair(any(DidDocumentConfig.class), eq(TENANT_B))).thenReturn(tenantBKey);
+        when(keyService.getKidFromPublicKey(any(DidDocumentConfig.class), eq(tenantAKey))).thenReturn("tenant-a-kid");
+        when(keyService.getKidFromPublicKey(any(DidDocumentConfig.class), eq(tenantBKey))).thenReturn("tenant-b-kid");
+        when(keyService.convertPublicKeyToJWK(any(DidDocumentConfig.class), eq(tenantAKey)))
+                .thenReturn(Map.of("kty", "EC", "kid", "tenant-a-kid", "x", "tenant-a-x", "y", "tenant-a-y"));
+        when(keyService.convertPublicKeyToJWK(any(DidDocumentConfig.class), eq(tenantBKey)))
+                .thenReturn(Map.of("kty", "EC", "kid", "tenant-b-kid", "x", "tenant-b-x", "y", "tenant-b-y"));
         tenantRepository.save(tenant(TENANT_A, true));
         tenantRepository.save(tenant(TENANT_B, true));
         tenantRepository.save(tenant(DISABLED_TENANT, false));
@@ -69,8 +74,8 @@ class TenantDidDocumentIT extends BaseIntegrationTest {
     @Test
     @DisplayName("serves each tenant DID and advertises its tenant-prefixed service")
     void servesParticipantSpecificDidDocuments() throws Exception {
-        assertTenantDocument(TENANT_A);
-        assertTenantDocument(TENANT_B);
+        assertTenantDocument(TENANT_A, "tenant-a-kid", "tenant-a-x");
+        assertTenantDocument(TENANT_B, "tenant-b-kid", "tenant-b-x");
     }
 
     @Test
@@ -84,7 +89,7 @@ class TenantDidDocumentIT extends BaseIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
-    private void assertTenantDocument(String tenantId) throws Exception {
+    private void assertTenantDocument(String tenantId, String expectedKid, String expectedX) throws Exception {
         String baseUrl = didDocumentConfig.getEffectiveBaseUrl().replaceAll("/+$", "");
         String expectedDid = DidUrlConverter.convertUrlToDid(baseUrl) + ":" + tenantId;
         String expectedServiceEndpoint = baseUrl + "/" + tenantId + "/dcp";
@@ -94,7 +99,8 @@ class TenantDidDocumentIT extends BaseIntegrationTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.id").value(expectedDid))
                 .andExpect(jsonPath("$.verificationMethod[0].publicKeyJwk.kid")
-                        .value(expectedDid + "#shared-kid"))
+                        .value(expectedDid + "#" + expectedKid))
+                .andExpect(jsonPath("$.verificationMethod[0].publicKeyJwk.x").value(expectedX))
                 .andExpect(jsonPath("$.service[0].serviceEndpoint").value(expectedServiceEndpoint));
     }
 

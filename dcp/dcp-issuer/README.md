@@ -48,7 +48,7 @@ Want to get started quickly? We have a comprehensive guide to get you up and run
 ### API & Integration
 - 📡 [API Reference](API.md) - Complete endpoint documentation
 - 🔌 [Integration Guide](INTEGRATION.md) - Use in your own dataspace project
-- 🔑 [Key Management](KEY_MANAGEMENT.md) - Key rotation and security
+- 🔑 [Key Management](../doc/participant-key-management.md#standalone-issuer) - Issuer key rotation and persistence
 
 ### Development
 - 💻 [Development Guide](DEVELOPMENT.md) - Contributing and building
@@ -105,7 +105,7 @@ This DCP issuer can be deployed in various dataspace scenarios:
 ## 🔐 Security
 
 - **Separate Identity**: Dedicated DID and keystore (not shared with holder)
-- **Key Rotation**: Automated rotation every 90 days (configurable)
+- **Key Rotation**: Administrator-triggered rotation through `/api/issuer/key/rotate`; key material and DID publication use the one configured Issuer identity
 - **Authentication**: Bearer token (Self-Issued ID Token) validation on the DCP protocol endpoints
 - **Administration API**: `/api/issuer/**` requires HTTP Basic and the authority `DCP_ISSUER_ADMIN`; no admin user is configured by default, so it is closed until one is added (see [Deployment Guide](DEPLOYMENT.md#administration-api-users)). The Issuer has no security configuration of its own: the chains are the default of the DCP library ([security contract](../dcp-common/README.md#security-contract))
 - **Cryptography**: ES256 (ECDSA P-256 + SHA-256) for signing

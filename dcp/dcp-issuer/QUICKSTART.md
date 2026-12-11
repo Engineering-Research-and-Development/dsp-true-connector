@@ -115,10 +115,11 @@ spring.data.mongodb.port=27017
 spring.data.mongodb.database=issuer_db
 
 # Keystore
-issuer.keystore.path=file:./eckey-issuer.p12
-issuer.keystore.password=password
-issuer.keystore.alias=dcp-issuer
-issuer.keystore.rotation-days=90
+dcp.participant.id=Engineering-Issuer
+dcp.keystore.path=classpath:eckey-issuer.p12
+dcp.keystore.password=${DCP_KEYSTORE_PASSWORD}
+dcp.keystore.alias=issuer
+dcp.key-grace-period=PT24H
 
 # Supported Credentials
 issuer.credentials.supported[0].id=MembershipCredential
@@ -128,6 +129,8 @@ issuer.credentials.supported[0].format=jwt_vc
 ```
 
 See [Configuration Guide](CONFIGURATION.md) for complete options.
+For current DCP key storage, rotation, and persistent-overlay configuration, see the
+[participant key-management guide](../doc/participant-key-management.md#standalone-issuer).
 
 ## First Steps
 

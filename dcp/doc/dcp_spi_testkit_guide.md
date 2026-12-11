@@ -119,8 +119,9 @@ class TenantResolverContractTest extends ParticipantContextResolverContractTest 
 
 ### Key provider (multi-participant)
 
-Each participant needs its **own keystore and key metadata**, created fresh per test. The reference test routes each
-participant to its own `DefaultParticipantKeyProvider` built by `DefaultKeyProviderFixture`
+Each participant needs its **own key pair and scoped key metadata**, created fresh per test. An implementation may
+use separate keystores or unique aliases in a shared keystore; the contract checks key isolation, not storage layout.
+The reference test routes each participant to its own `DefaultParticipantKeyProvider` built by `DefaultKeyProviderFixture`
 (`dcp/dcp-spi-testkit/src/test/java/it/eng/dcp/spi/testkit/defaults/`):
 
 ```java
@@ -165,7 +166,7 @@ class TenantKeyProviderContractTest extends ParticipantKeyProviderContractTest {
 ```
 
 `DefaultKeyProviderFixture` is a test helper of the kit and is not published; in your host build an equivalent
-(keystore plus in-memory key metadata per participant) or use your own key store.
+(participant-specific key pairs plus in-memory key metadata) or use your own key store.
 
 ## Multi-participant checklist
 

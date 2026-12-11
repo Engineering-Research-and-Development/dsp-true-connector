@@ -93,11 +93,14 @@ so a single-participant implementation may throw `UnsupportedOperationException`
 
 The kit's own tests (`src/test/java/it/eng/dcp/spi/testkit/defaults`) run the contracts against the
 `dcp-common` defaults: `SingleParticipantContextProvider`, `FixedParticipantContextResolver` and
-`DefaultParticipantKeyProvider` (with a real PKCS12 keystore and an in-memory key metadata store). They live
-here rather than in `dcp-common` because `dcp-common` cannot depend on this module without a reactor cycle.
+`DefaultParticipantKeyProvider` (with a real PKCS12 keystore and an in-memory key metadata store). They also run
+the key-provider contract against `ContextParticipantKeyProvider` with two participant aliases in one shared
+keystore and participant-scoped in-memory metadata. The tests live here rather than in `dcp-common` because
+`dcp-common` cannot depend on this module without a reactor cycle.
 
-The multi-participant cases are exercised by `PathParticipantContextResolver`, a map-backed provider and a key
-provider that routes each participant to its own `DefaultParticipantKeyProvider`.
+The multi-participant resolver and context-provider contract cases are exercised by
+`PathParticipantContextResolver` and a map-backed context provider. The key-provider contract requires distinct
+participant keys and scoped rotation, not a particular storage layout.
 
 ## Run
 

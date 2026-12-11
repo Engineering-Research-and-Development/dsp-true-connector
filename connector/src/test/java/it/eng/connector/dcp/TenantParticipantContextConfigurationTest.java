@@ -3,9 +3,11 @@ package it.eng.connector.dcp;
 import it.eng.dcp.common.config.DcpProperties;
 import it.eng.dcp.common.config.DidDocumentConfig;
 import it.eng.dcp.common.config.ParticipantContextConfiguration;
+import it.eng.dcp.common.participant.ContextParticipantKeyProvider;
 import it.eng.dcp.common.participant.ParticipantAdminAuthorization;
 import it.eng.dcp.common.participant.ParticipantContextProvider;
 import it.eng.dcp.common.participant.ParticipantContextResolver;
+import it.eng.dcp.common.participant.ParticipantKeyProvider;
 import it.eng.dcp.common.service.KeyMetadataService;
 import it.eng.dcp.common.service.KeyService;
 import it.eng.tools.repository.TenantRepository;
@@ -13,7 +15,9 @@ import it.eng.tools.service.TenantContextHolder;
 import it.eng.tools.service.TenantParticipantIdPolicy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.util.List;
@@ -26,11 +30,17 @@ import static org.mockito.Mockito.mock;
  */
 class TenantParticipantContextConfigurationTest {
 
+    @Configuration
+    @EnableConfigurationProperties(DcpProperties.class)
+    static class DcpPropertiesConfiguration {
+    }
+
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(TenantParticipantContextConfiguration.class)
+            .withUserConfiguration(TenantParticipantContextConfiguration.class, DcpPropertiesConfiguration.class)
             .withBean(TenantRepository.class, () -> mock(TenantRepository.class))
-            .withBean(DcpProperties.class, DcpProperties::new)
-            .withBean(DidDocumentConfig.class, this::didDocumentConfig);
+            .withBean(DidDocumentConfig.class, this::didDocumentConfig)
+            .withBean(KeyService.class, () -> mock(KeyService.class))
+            .withBean(KeyMetadataService.class, () -> mock(KeyMetadataService.class));
 
     @Test
     @DisplayName("path mode registers tenant participant adapter beans by default")
@@ -40,6 +50,7 @@ class TenantParticipantContextConfigurationTest {
                     assertThat(context).hasSingleBean(ParticipantContextProvider.class);
                     assertThat(context).hasSingleBean(ParticipantAdminAuthorization.class);
                     assertThat(context).hasSingleBean(TenantParticipantContextFilter.class);
+                    assertThat(context).doesNotHaveBean(ParticipantKeyProvider.class);
                 });
     }
 
@@ -53,6 +64,8 @@ class TenantParticipantContextConfigurationTest {
                             .isInstanceOf(TenantParticipantContextProvider.class);
                     assertThat(context.getBean(ParticipantAdminAuthorization.class))
                             .isInstanceOf(TenantParticipantAdminAuthorization.class);
+                    assertThat(context.getBean(ParticipantKeyProvider.class))
+                            .isInstanceOf(ContextParticipantKeyProvider.class);
                     assertThat(context.getBean(ParticipantContextResolver.class))
                             .isInstanceOf(TenantParticipantContextResolver.class);
                 });
@@ -138,9 +151,6 @@ class TenantParticipantContextConfigurationTest {
     }
 
     private ApplicationContextRunner contextRunnerWithDcpDefaults() {
-        return contextRunner
-                .withUserConfiguration(ParticipantContextConfiguration.class)
-                .withBean(KeyService.class, () -> mock(KeyService.class))
-                .withBean(KeyMetadataService.class, () -> mock(KeyMetadataService.class));
+        return contextRunner.withUserConfiguration(ParticipantContextConfiguration.class);
     }
 }

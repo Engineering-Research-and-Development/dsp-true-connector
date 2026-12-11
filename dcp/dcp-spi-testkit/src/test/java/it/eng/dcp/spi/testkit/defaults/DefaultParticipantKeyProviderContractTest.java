@@ -20,7 +20,7 @@ class DefaultParticipantKeyProviderContractTest extends ParticipantKeyProviderCo
 
     @BeforeEach
     void setUp() throws Exception {
-        fixture = DefaultKeyProviderFixture.create("default", "did:web:example.com:default", keystoreDirectory);
+        fixture = DefaultKeyProviderFixture.create("Engineering-Issuer", "did:web:example.com:issuer", keystoreDirectory);
     }
 
     @Override

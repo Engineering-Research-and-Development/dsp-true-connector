@@ -53,6 +53,13 @@ This guide does NOT cover:
 
 For production certificate deployment, refer to your chosen CA's documentation or consult with security professionals.
 
+**DCP participant signing keys are separate from TLS PKI.** The CA-oriented scripts in this directory create TLS/server
+certificates and must not be used to sign DCP participant keys. For DCP, use
+[`generate-dcp-participant-key.sh`](generate-dcp-participant-key.sh) or
+[`generate-dcp-participant-key.cmd`](generate-dcp-participant-key.cmd), which create self-signed PKCS#12 key
+containers without a CSR or CA chain. See the [participant key-management guide](../../dcp/doc/participant-key-management.md)
+for tenant alias mapping and keystore layout.
+
 ---
 
 ## Table of Contents

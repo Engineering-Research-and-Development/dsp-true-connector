@@ -65,7 +65,9 @@ class DefaultParticipantKeyProviderTest {
     @DisplayName("the active signing key is the one of the key service")
     void activeSigningKey() {
         ECKey key = org.mockito.Mockito.mock(ECKey.class);
-        when(keyService.getSigningJwk(config)).thenReturn(key);
+        KeyPair keyPair = newKeyPairUnchecked();
+        when(keyService.loadOrCreateKeyPair(config, "default")).thenReturn(keyPair);
+        when(keyService.getSigningJwk(config, keyPair)).thenReturn(key);
 
         assertSame(key, provider.activeSigningKey(participant));
     }
@@ -77,7 +79,7 @@ class DefaultParticipantKeyProviderTest {
         KeyPair retired = newKeyPair();
         KeyMetadata retiredMetadata = KeyMetadata.Builder.newInstance().participantContextId("default").alias("old").active(false).archived(true)
                 .archivedAt(Instant.now().minusSeconds(60)).build();
-        when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
+        when(keyService.loadOrCreateKeyPair(config, "default")).thenReturn(active);
         when(keyMetadataService.getRecentlyRetiredKeys("default", Duration.ofHours(24))).thenReturn(List.of(retiredMetadata));
         when(keyService.loadKeyPair(config, "old")).thenReturn(retired);
         when(keyService.getKidFromPublicKey(config, active)).thenReturn("new-kid");
@@ -100,7 +102,7 @@ class DefaultParticipantKeyProviderTest {
         KeyPair active = newKeyPair();
         KeyMetadata retiredMetadata = KeyMetadata.Builder.newInstance().participantContextId("default").alias("gone").active(false).archived(true)
                 .archivedAt(Instant.now()).build();
-        when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
+        when(keyService.loadOrCreateKeyPair(config, "default")).thenReturn(active);
         when(keyMetadataService.getRecentlyRetiredKeys(any(), any())).thenReturn(List.of(retiredMetadata));
         when(keyService.loadKeyPair(config, "gone")).thenThrow(new RuntimeException("missing"));
         when(keyService.getKidFromPublicKey(config, active)).thenReturn("new-kid");
@@ -112,7 +114,7 @@ class DefaultParticipantKeyProviderTest {
     @Test
     @DisplayName("rotation goes through the key service with the configured keystore")
     void rotate() {
-        when(keyService.rotateKeyAndUpdateMetadata("eckey.p12", "pw", "holder")).thenReturn("holder-2");
+        when(keyService.rotateKeyAndUpdateMetadata(config, "default")).thenReturn("holder-2");
 
         assertEquals("holder-2", provider.rotate(participant));
     }
@@ -122,7 +124,7 @@ class DefaultParticipantKeyProviderTest {
     void gracePeriodIsConfigurable() throws Exception {
         properties.setKeyGracePeriod(Duration.ofMinutes(5));
         KeyPair active = newKeyPair();
-        when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
+        when(keyService.loadOrCreateKeyPair(config, "default")).thenReturn(active);
         when(keyService.getKidFromPublicKey(config, active)).thenReturn("k");
         when(keyService.convertPublicKeyToJWK(config, active)).thenReturn(Map.of("kid", "k"));
         when(keyMetadataService.getRecentlyRetiredKeys("default", Duration.ofMinutes(5))).thenReturn(List.of());
@@ -133,36 +135,35 @@ class DefaultParticipantKeyProviderTest {
     }
 
     @Test
-    @DisplayName("retired keys are looked up under the default context id even for a non-default configured participant id")
-    void publishedKeysUsesDefaultContextIdRegardlessOfParticipantId() throws Exception {
+    @DisplayName("retired keys are looked up under the configured participant context ID")
+    void publishedKeysUsesConfiguredParticipantContextId() throws Exception {
+        properties.getParticipant().setId("custom-participant");
         ParticipantContext customId = new ParticipantContext("custom-participant", DID, new SigningKeyReference("eckey.p12", "holder"),
                 List.of(), Map.of(), null, ParticipantState.ENABLED);
         KeyPair active = newKeyPair();
-        when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
-        when(keyMetadataService.getRecentlyRetiredKeys("default", Duration.ofHours(24))).thenReturn(List.of());
+        when(keyMetadataService.migrateLegacyKeyMetadata("default", "custom-participant", Duration.ofHours(24)))
+                .thenReturn(true);
+        when(keyService.loadOrCreateKeyPair(config, "custom-participant")).thenReturn(active);
+        when(keyMetadataService.getRecentlyRetiredKeys("custom-participant", Duration.ofHours(24))).thenReturn(List.of());
         when(keyService.getKidFromPublicKey(config, active)).thenReturn("new-kid");
         when(keyService.convertPublicKeyToJWK(config, active)).thenReturn(Map.of("kid", "k"));
 
         provider.publishedKeys(customId);
 
-        verify(keyMetadataService).getRecentlyRetiredKeys("default", Duration.ofHours(24));
-        verify(keyMetadataService, never()).getRecentlyRetiredKeys("custom-participant", Duration.ofHours(24));
+        verify(keyMetadataService).migrateLegacyKeyMetadata("default", "custom-participant", Duration.ofHours(24));
+        verify(keyMetadataService).getRecentlyRetiredKeys("custom-participant", Duration.ofHours(24));
+        verify(keyMetadataService, never()).getRecentlyRetiredKeys("default", Duration.ofHours(24));
     }
 
     @Test
-    @DisplayName("path participants temporarily publish the configured key but cannot sign or rotate")
-    void pathParticipantCanPublishConfiguredKeyOnly() throws Exception {
+    @DisplayName("the default provider rejects path participants")
+    void pathParticipantIsRejected() {
         properties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
         ParticipantContext tenant = new ParticipantContext("tenant-a", "did:web:example.com:tenant-a",
                 new SigningKeyReference("eckey.p12", "holder"), List.of(), Map.of(), null, ParticipantState.ENABLED);
-        KeyPair active = newKeyPair();
-        when(keyService.loadKeyPairWithActiveAlias(config)).thenReturn(active);
-        when(keyMetadataService.getRecentlyRetiredKeys("default", Duration.ofHours(24))).thenReturn(List.of());
-        when(keyService.getKidFromPublicKey(config, active)).thenReturn("shared-kid");
-        when(keyService.convertPublicKeyToJWK(config, active)).thenReturn(Map.of("kid", DID + "#shared-kid"));
 
-        assertEquals(1, provider.publishedKeys(tenant).size());
         assertThrows(IllegalArgumentException.class, () -> provider.activeSigningKey(tenant));
+        assertThrows(IllegalArgumentException.class, () -> provider.publishedKeys(tenant));
         assertThrows(IllegalArgumentException.class, () -> provider.rotate(tenant));
     }
 
@@ -175,7 +176,7 @@ class DefaultParticipantKeyProviderTest {
                 ParticipantState.ENABLED);
 
         assertThrows(IllegalArgumentException.class, () -> provider.publishedKeys(tenant));
-        verify(keyService, never()).loadKeyPairWithActiveAlias(any());
+        verify(keyService, never()).loadOrCreateKeyPair(any(), any());
     }
 
     @Test
@@ -187,7 +188,7 @@ class DefaultParticipantKeyProviderTest {
         assertThrows(IllegalArgumentException.class, () -> provider.activeSigningKey(other));
         assertThrows(IllegalArgumentException.class, () -> provider.publishedKeys(other));
         assertThrows(IllegalArgumentException.class, () -> provider.rotate(other));
-        verify(keyService, never()).rotateKeyAndUpdateMetadata(any(), any(), any());
+        verify(keyService, never()).rotateKeyAndUpdateMetadata(any(), any());
     }
 
     @Test
@@ -198,5 +199,13 @@ class DefaultParticipantKeyProviderTest {
 
         assertThrows(IllegalArgumentException.class, () -> provider.activeSigningKey(disabled));
         assertThrows(IllegalArgumentException.class, () -> provider.rotate(disabled));
+    }
+
+    private static KeyPair newKeyPairUnchecked() {
+        try {
+            return newKeyPair();
+        } catch (Exception e) {
+            throw new IllegalStateException("Cannot create test key pair", e);
+        }
     }
 }

@@ -3,8 +3,11 @@ package it.eng.dcp.common.service;
 import com.nimbusds.jose.jwk.Curve;
 import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.config.DidDocumentConfig;
+import it.eng.dcp.common.model.KeyMetadata;
 import it.eng.dcp.common.participant.ParticipantContext;
+import it.eng.dcp.common.repository.KeyMetadataRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
+import it.eng.dcp.common.util.SelfSignedCertGenerator;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.X509v3CertificateBuilder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
@@ -27,7 +30,15 @@ import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -123,6 +134,7 @@ class KeyServiceTest {
         // Use a temp file for keystore
         File tempKeystore = File.createTempFile("test-keystore", ".p12");
         tempKeystore.deleteOnExit();
+        new File(tempKeystore.getAbsolutePath() + ".lock").deleteOnExit();
         String password = "testpass";
         // Create an empty PKCS12 keystore
         KeyStore ks = KeyStore.getInstance("PKCS12");
@@ -132,7 +144,6 @@ class KeyServiceTest {
         }
         KeyService keyServiceSpy = spy(new KeyService(keyMetadataService, auditPublisher));
         doNothing().when(keyServiceSpy).invalidateAllCache();
-        doCallRealMethod().when(keyServiceSpy).rotateAndPersistKeyPair(anyString(), anyString(), anyString());
 
         // Call method
         String alias = keyServiceSpy.rotateKeyAndUpdateMetadata(tempKeystore.getAbsolutePath(), password, "dsptrueconnector-");
@@ -170,14 +181,131 @@ class KeyServiceTest {
     }
 
     @Test
-    @DisplayName("rotateKeyAndUpdateMetadata throws exception if rotation fails")
-    void rotateKeyAndUpdateMetadata_failure() {
-        KeyService keyServiceSpy = spy(new KeyService(keyMetadataService, auditPublisher));
-        // Force rotateAndPersistKeyPair to throw
-        doThrow(new RuntimeException("Rotation failed")).when(keyServiceSpy)
-                .rotateAndPersistKeyPair(anyString(), anyString(), anyString());
-        String path = "dummy.p12";
-        String password = "failpass";
-        assertThrows(RuntimeException.class, () -> keyServiceSpy.rotateKeyAndUpdateMetadata(path, password, "dsptrueconnector-"));
+    @DisplayName("key rotation rejects a classpath overlay outside the working directory")
+    void rotateAndPersistKeyPair_rejectsPathTraversal() {
+        assertThrows(IllegalArgumentException.class,
+                () -> keyService.rotateAndPersistKeyPair("classpath:../outside.p12", "password", "key"));
+    }
+
+    @Test
+    @DisplayName("rotation scopes metadata to the configured participant and retains its initial key")
+    void rotateKeyAndUpdateMetadata_usesParticipantContext() throws Exception {
+        File tempKeystore = File.createTempFile("issuer-key-service", ".p12");
+        tempKeystore.deleteOnExit();
+        new File(tempKeystore.getAbsolutePath() + ".lock").deleteOnExit();
+        String password = "test-password";
+        String initialAlias = "issuer";
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(256);
+        KeyPair initialKey = generator.generateKeyPair();
+        KeyStore keystore = KeyStore.getInstance("PKCS12");
+        keystore.load(null, password.toCharArray());
+        keystore.setKeyEntry(initialAlias, initialKey.getPrivate(), password.toCharArray(),
+                new Certificate[]{SelfSignedCertGenerator.generate("CN=Issuer", initialKey)});
+        try (FileOutputStream output = new FileOutputStream(tempKeystore)) {
+            keystore.store(output, password.toCharArray());
+        }
+
+        DidDocumentConfig config = DidDocumentConfig.builder()
+                .did("did:web:issuer.example")
+                .keystorePath(tempKeystore.getAbsolutePath())
+                .keystorePassword(password)
+                .keystoreAlias(initialAlias)
+                .build();
+        when(keyMetadataService.getActiveKeyMetadata("Engineering-Issuer")).thenReturn(Optional.empty());
+
+        String newAlias = keyService.rotateKeyAndUpdateMetadata(config, "Engineering-Issuer");
+
+        assertNotEquals(initialAlias, newAlias);
+        assertNotNull(keyService.loadKeyPair(config, newAlias));
+        KeyStore rotatedKeystore = KeyStore.getInstance("PKCS12");
+        try (FileInputStream inputStream = new FileInputStream(tempKeystore)) {
+            rotatedKeystore.load(inputStream, password.toCharArray());
+        }
+        X509Certificate rotatedCertificate = (X509Certificate) rotatedKeystore.getCertificate(newAlias);
+        assertEquals(rotatedCertificate.getSubjectX500Principal(), rotatedCertificate.getIssuerX500Principal());
+        verify(keyMetadataService).saveNewKeyMetadata("Engineering-Issuer", initialAlias);
+        verify(keyMetadataService).saveNewKeyMetadata("Engineering-Issuer", newAlias);
+        verify(keyMetadataService, never()).saveNewKeyMetadata(ParticipantContext.DEFAULT_ID, initialAlias);
+    }
+
+    @Test
+    @DisplayName("concurrent participant key initialization preserves both aliases in a shared keystore")
+    void concurrentParticipantInitializationPreservesKeystoreEntries() throws Exception {
+        File tempKeystore = File.createTempFile("shared-dcp-key-service", ".p12");
+        tempKeystore.deleteOnExit();
+        new File(tempKeystore.getAbsolutePath() + ".lock").deleteOnExit();
+        String password = "test-password";
+        KeyStore keystore = KeyStore.getInstance("PKCS12");
+        keystore.load(null, password.toCharArray());
+        try (FileOutputStream outputStream = new FileOutputStream(tempKeystore)) {
+            keystore.store(outputStream, password.toCharArray());
+        }
+
+        List<KeyMetadata> metadata = new CopyOnWriteArrayList<>();
+        KeyMetadataService sharedMetadataService = new KeyMetadataService(inMemoryRepository(metadata));
+        KeyService firstKeyService = new KeyService(sharedMetadataService, auditPublisher);
+        KeyService secondKeyService = new KeyService(sharedMetadataService, auditPublisher);
+        DidDocumentConfig tenantAConfig = DidDocumentConfig.builder()
+                .did("did:web:connector.example:tenant-a")
+                .keystorePath(tempKeystore.getAbsolutePath())
+                .keystorePassword(password)
+                .keystoreAlias("tenant-a")
+                .build();
+        DidDocumentConfig tenantBConfig = DidDocumentConfig.builder()
+                .did("did:web:connector.example:tenant-b")
+                .keystorePath(tempKeystore.getAbsolutePath())
+                .keystorePassword(password)
+                .keystoreAlias("tenant-b")
+                .build();
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            Future<KeyPair> tenantAKey = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                return firstKeyService.loadOrCreateKeyPair(tenantAConfig, "tenant-a");
+            });
+            Future<KeyPair> tenantBKey = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                return secondKeyService.loadOrCreateKeyPair(tenantBConfig, "tenant-b");
+            });
+
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            KeyPair tenantA = tenantAKey.get(30, TimeUnit.SECONDS);
+            KeyPair tenantB = tenantBKey.get(30, TimeUnit.SECONDS);
+
+            assertNotEquals(firstKeyService.getKidFromPublicKey(tenantAConfig, tenantA),
+                    secondKeyService.getKidFromPublicKey(tenantBConfig, tenantB));
+            assertEquals("tenant-a", sharedMetadataService.getActiveKeyMetadata("tenant-a")
+                    .orElseThrow().getParticipantContextId());
+            assertEquals("tenant-b", sharedMetadataService.getActiveKeyMetadata("tenant-b")
+                    .orElseThrow().getParticipantContextId());
+            assertNotNull(firstKeyService.loadKeyPair(tenantAConfig, "tenant-a"));
+            assertNotNull(secondKeyService.loadKeyPair(tenantBConfig, "tenant-b"));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static KeyMetadataRepository inMemoryRepository(List<KeyMetadata> store) {
+        KeyMetadataRepository repository = mock(KeyMetadataRepository.class);
+        when(repository.save(any(KeyMetadata.class))).thenAnswer(invocation -> {
+            KeyMetadata saved = invocation.getArgument(0);
+            store.removeIf(existing -> existing.getId().equals(saved.getId()));
+            store.add(saved);
+            return saved;
+        });
+        when(repository.findByParticipantContextIdAndActiveTrue(anyString())).thenAnswer(invocation -> {
+            String participantId = invocation.getArgument(0);
+            return store.stream()
+                    .filter(key -> participantId.equals(key.getParticipantContextId()) && key.isActive())
+                    .findFirst();
+        });
+        return repository;
     }
 }

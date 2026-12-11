@@ -80,9 +80,10 @@ class TenantParticipantContextProviderContractTest extends ParticipantContextPro
     }
 
     @Test
-    @DisplayName("tenant contexts derive unique DID and service URLs from the tenant ID")
+    @DisplayName("tenant contexts derive unique DIDs, service URLs, and signing-key aliases")
     void tenantContextDerivesTenantDidAndServiceEndpoint() {
         ParticipantContext context = tenantProvider.findEnabled("tenant-a").orElseThrow();
+        ParticipantContext secondContext = tenantProvider.findEnabled("tenant-b").orElseThrow();
 
         assertThat(context.did()).isEqualTo("did:web:connector.example%3A8443:tenant-a");
         assertThat(context.serviceEntries()).containsExactly(
@@ -93,7 +94,8 @@ class TenantParticipantContextProviderContractTest extends ParticipantContextPro
                 new ServiceEntry("external-issuer-service", "IssuerService",
                         "https://issuer.example/metadata"));
         assertThat(context.signingKey().keystorePath()).isEqualTo("dcp-signing.p12");
-        assertThat(context.signingKey().alias()).isEqualTo("dcp-signing");
+        assertThat(context.signingKey().alias()).isEqualTo("dcp-signing-74656e616e742d61");
+        assertThat(context.signingKey().alias()).isNotEqualTo(secondContext.signingKey().alias());
         assertThat(context.trustedIssuers()).containsEntry("MembershipCredential",
                 List.of("did:web:issuer-one", "did:web:issuer-two"));
         assertThat(context.issuerMetadata().issuerLocation()).isEqualTo("https://issuer.example");
