@@ -1,9 +1,11 @@
 package it.eng.dcp.holder.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import it.eng.dcp.common.model.CredentialStatus;
 import jakarta.validation.ValidationException;
+import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
@@ -22,6 +24,10 @@ public class CredentialStatusRecord {
 
     @Id
     private String id;
+
+    @JsonIgnore
+    @NotNull
+    private String participantContextId;
 
     /**
      * The request identifier (issuer-assigned) used to correlate issuance status.
@@ -69,6 +75,17 @@ public class CredentialStatusRecord {
             return new Builder();
         }
 
+        /**
+         * Sets the participant that owns this status record.
+         *
+         * @param participantContextId the participant context ID
+         * @return this builder
+         */
+        public Builder participantContextId(String participantContextId) {
+            rec.participantContextId = participantContextId;
+            return this;
+        }
+
         public Builder requestId(String requestId) {
             rec.requestId = requestId;
             return this;
@@ -111,6 +128,9 @@ public class CredentialStatusRecord {
 
         public CredentialStatusRecord build() {
             // basic validation
+            if (rec.participantContextId == null) {
+                throw new ValidationException("CredentialStatusRecord - participantContextId is required");
+            }
             if (rec.requestId == null || rec.requestId.isBlank()) {
                 throw new ValidationException("CredentialStatusRecord - requestId is required");
             }

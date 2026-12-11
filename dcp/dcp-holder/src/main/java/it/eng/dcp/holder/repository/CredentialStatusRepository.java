@@ -9,7 +9,7 @@ import java.util.Optional;
 @Repository
 public interface CredentialStatusRepository extends MongoRepository<CredentialStatusRecord, String> {
 
-    Optional<CredentialStatusRecord> findByRequestId(String requestId);
+    Optional<CredentialStatusRecord> findByParticipantContextIdAndRequestId(String participantContextId, String requestId);
 
 }
 

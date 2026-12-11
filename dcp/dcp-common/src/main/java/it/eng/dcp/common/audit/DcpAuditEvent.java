@@ -1,5 +1,7 @@
 package it.eng.dcp.common.audit;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import it.eng.dcp.common.participant.ParticipantContext;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidationException;
@@ -50,6 +52,15 @@ public class DcpAuditEvent {
     /** MongoDB document identifier — assigned by the listener before saving. */
     @Id
     private String id;
+
+    /**
+     * Identifier of the participant context the event is attributed to. Defaults to
+     * {@link ParticipantContext#DEFAULT_ID} in {@link Builder#build()} when not set explicitly;
+     * per-event participant attribution is completed in a follow-up (see issue #428).
+     */
+    @JsonIgnore
+    @NotNull
+    private String participantContextId;
 
     /** The type of DCP operation that triggered this event. Must not be {@code null}. */
     @NotNull
@@ -113,6 +124,18 @@ public class DcpAuditEvent {
             return this;
         }
 
+        /**
+         * Sets the identifier of the participant context this event is attributed to.
+         * When not called, {@link #build()} defaults it to {@link ParticipantContext#DEFAULT_ID}.
+         *
+         * @param participantContextId the owning participant context identifier
+         * @return this builder
+         */
+        public Builder participantContextId(String participantContextId) {
+            event.participantContextId = participantContextId;
+            return this;
+        }
+
         public Builder eventType(DcpAuditEventType eventType) {
             event.eventType = eventType;
             return this;
@@ -161,6 +184,9 @@ public class DcpAuditEvent {
          * @throws ValidationException if any constraint is violated
          */
         public DcpAuditEvent build() {
+            if (event.participantContextId == null) {
+                event.participantContextId = ParticipantContext.DEFAULT_ID;
+            }
             Set<ConstraintViolation<DcpAuditEvent>> violations =
                     Validation.buildDefaultValidatorFactory().getValidator().validate(event);
             if (!violations.isEmpty()) {

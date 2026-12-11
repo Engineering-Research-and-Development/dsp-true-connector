@@ -26,7 +26,7 @@ services:
 
   ### DCP Issuer Service
   dcp-issuer:
-    image: ghcr.io/engineering-research-and-development/dcp-issuer:test
+    image: ghcr.io/engineering-research-and-development/dcp-issuer:${IMAGE_TAG:-test}
     container_name: dcp-issuer
     networks:
       - network-a
@@ -42,9 +42,14 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_DATA_MONGODB_PORT=27017
       - SPRING_DATA_MONGODB_DATABASE=issuer_db
-      - ISSUER_KEYSTORE_PATH=/cert/eckey-issuer.p12
-      - ISSUER_KEYSTORE_PASSWORD=password
-      - ISSUER_KEYSTORE_ALIAS=issuer
+      - DCP_KEYSTORE_PATH=/home/nobody/data/dcp/issuer-signing.p12
+      - DCP_KEYSTORE_PASSWORD=password
+      - DCP_KEYSTORE_ALIAS=dcp-issuer
+      # Issuer administration API (/api/issuer/**): CI-only user, password issuer-admin-ci-password
+      # ($$ escapes $ in the bcrypt hash for Docker Compose)
+      - DCP_ADMIN_USERS_0_USERNAME=issuer-admin
+      - DCP_ADMIN_USERS_0_PASSWORD={bcrypt}$$2a$$10$$167ztiZGzsFl.2yWHXl3r.pyRKiLIFgpx057eQYxdcnj38NugrxxO
+      - DCP_ADMIN_USERS_0_AUTHORITIES_0=DCP_ISSUER_ADMIN
       # Spring Boot will automatically look for application.properties in /config/ due to classpath
       - SPRING_CONFIG_LOCATION=optional:classpath:/,optional:file:/config/
     volumes:
@@ -52,6 +57,7 @@ services:
       - ./issuer/config:/config
       # Mount external cert directory for .p12 keystores and certificates
       - ./issuer/cert:/cert
+      - dcp_issuer_signing:/home/nobody/data/dcp
     depends_on:
       - mongodb
     restart: unless-stopped
@@ -76,7 +82,7 @@ services:
 
   ### connector instance a
   connector-a:
-    image: ghcr.io/engineering-research-and-development/dsp-true-connector:test
+    image: ghcr.io/engineering-research-and-development/dsp-true-connector:${IMAGE_TAG:-test}
     deploy:
       resources:
         limits:
@@ -109,6 +115,7 @@ services:
     volumes:
       - ./connector_a_resources:/config
       - ./tc_cert:/cert
+      - dcp_signing_a:/home/nobody/data/dcp
       - ./:/home/nobody/ftp
       - tc_a_log:/var/log/tc
 
@@ -125,7 +132,7 @@ services:
 
   ### connector instance b
   connector-b:
-    image: ghcr.io/engineering-research-and-development/dsp-true-connector:test
+    image: ghcr.io/engineering-research-and-development/dsp-true-connector:${IMAGE_TAG:-test}
     deploy:
       resources:
         limits:
@@ -158,6 +165,7 @@ services:
     volumes:
       - ./connector_b_resources:/config
       - ./tc_cert:/cert
+      - dcp_signing_b:/home/nobody/data/dcp
       - ./:/home/nobody/ftp
       - tc_b_log:/var/log/tc
 
@@ -178,6 +186,9 @@ networks:
 
 volumes:
   rustfs_data: { }
+  dcp_issuer_signing: { }
+  dcp_signing_a: { }
+  dcp_signing_b: { }
   tc_a_log: { }
   mongodb-data_a: { }
   mongodb-configdb_a: { }

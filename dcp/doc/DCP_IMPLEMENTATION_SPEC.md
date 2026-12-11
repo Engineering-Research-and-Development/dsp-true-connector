@@ -10,7 +10,7 @@ Status: **Draft – no code changed.** This document is to be verified, then tur
 | D1 | Phasing: **Phase A** = protocol P0/P1 gaps; **Phase B** = multitenancy. |
 | D2 | Presentation Definition: **implement Presentation Exchange 2.1.1 execution** (not 501). |
 | D3 | Transport follows the existing `server.ssl.enabled` property (no new property): if the connector is deployed over http, DCP (DID resolution, endpoint discovery, delivery) also uses http; if https, DCP uses https. Production runs with `server.ssl.enabled=true`, dev may use either. Endpoint validation (A11) therefore enforces scheme == local scheme policy: when `server.ssl.enabled=true`, any non-https remote endpoint/DID URL is rejected; when false, http and https are both accepted. |
-| D4 | Tenant DID = `Tenant.participantId` (`did:web:host:tenantId`). |
+| D4 | Tenant DID = `did:web:<host>:<tenantId>`, and in path mode `Tenant.participantId` equals that DID (enforced by #479; existing tenants re-keyed by #448). The participant context ID is `Tenant.id` and is not the DID. See `connector-tenant-participant-context.md`. |
 | D5 | Unqualified scopes (e.g. `MembershipCredential`, a test credential): accepted **only** when `dcp.scope.legacy-unqualified=true` (ON in dev/test profiles, OFF by default/prod). Spec-conformant form is `<alias>:<discriminator>`. Confirmed. |
 | D7 | Gap-document clarification items 3–7 are resolved with the JSON schema as the leading source; the 2 open questions are Q1 (issuer discovery direction) and Q2 (revocation), see §4. Confirmed. |
 | D8 | Status lookup by non-owner returns **404**. `GET /issuer/metadata` is **public**. Presentation query with no matching/authorized scope returns an **empty** result in all cases (mandatory scope not authorized, or no scope requested). |
@@ -25,8 +25,8 @@ Status: **Draft – no code changed.** This document is to be verified, then tur
 | N3 | `POST /dcp/offers` is unauthenticated (authorization commented out) and takes a raw `Map`. | `DcpController.receiveOffer`. |
 | N4 | `POST /dcp/credentials` doesn't check token `aud` = this holder, nor correlation of `holderPid`/`issuerPid` with a pending request. | `DcpController.receiveCredentials`. |
 | N5 | `PresentationValidationServiceImpl` has no production callers and cannot handle JWT VPs. The real path is `VerifierService`, which lacks: revocation/status check, VP `exp`/`nbf`, `authentication` relationship for VP proof, scope/definition satisfaction, strict holder binding, skipping non-JWT items silently. | grep of callers; `VerifierService.validatePresentationResponse`. |
-| N6 | Rejection message uses `holderPid = holderDid` and a placeholder credential (`"No type"`, `"JWT"`) to satisfy model constraints. | `CredentialDeliveryService.rejectCredentialRequest`. |
-| N7 | `CredentialMessage` requires `holderPid` and non-empty `credentials`; DCP makes them optional (and `credentials` empty for rejection). | `CredentialMessage` builder. |
+| N6 | *(Resolved in PR #433.)* Rejection message uses `holderPid = holderDid` and a placeholder credential (`"No type"`, `"JWT"`) to satisfy model constraints. | `CredentialDeliveryService.rejectCredentialRequest`. |
+| N7 | *(Resolved in PR #433.)* `CredentialMessage` requires `holderPid` and non-empty `credentials`; DCP makes them optional (and `credentials` empty for rejection). | `CredentialMessage` builder. |
 | N8 | Issuer metadata credential ids are random UUIDs if not configured → unstable across restarts; per-credential build errors swallowed; issuer DID defaults to `did:web:issuer-url`. | `CredentialMetadataService.buildIssuerMetadata`. |
 | N9 | `GET /issuer/metadata` requires a Bearer token though commented as public discovery. | `IssuerController.getMetadata`. |
 | N10 | No scheme validation on discovered `CredentialService` endpoints except in `DcpVerifierClient`. | `CredentialDeliveryService.resolveCredentialServiceEndpoint`, `VerifierService.resolveHolderCredentialService`. |
@@ -193,7 +193,7 @@ Suggested slices: (1) crypto/identity: A2, A1; (2) issuance: A9, A3, A4, A10; (3
 
 ## 3. Phase B – Multitenancy
 
-- **Model:** tenant DID = `Tenant.participantId` (D4), e.g. `did:web:host:tenantA`; DID document served at `/{tenantId}/did.json` (and `/{tenantId}/.well-known/did.json` if needed), Phase A2 path resolution is the prerequisite.
+- **Model:** tenant DID = `Tenant.participantId` (D4), e.g. `did:web:host:tenantA`; DID document served at `/{participantContextId}/did.json` (and `/{participantContextId}/.well-known/did.json` if needed), Phase A2 path resolution is the prerequisite.
 - **Dependency:** dcp modules must not reach into `connector`; introduce a small SPI in `dcp-common` (`DcpTenantContext { Optional<String> currentTenantId(); String didFor(tenantId); }`) implemented in `connector` using `TenantContextHolder`/`TenantService`. ADR required (AGENTS.md: architecturally significant) via `decisions` skill.
 - **Routes:** `/{tenantId}/dcp/**`, `/{tenantId}/issuer/**`; security chain matcher extended (`/*/dcp/**`, `/*/issuer/**`); tenant resolved via `TenantAwareProtocolController.resolveTenant`; disabled tenant ⇒ 404.
 - **Data:** add `tenantId` (indexed, non-null) to `VerifiableCredential`, `CredentialRequest`, `CredentialStatusRecord`, `StatusList`, `DcpAuditEvent`; `KeyMetadata` per tenant (separate alias/keystore entry per tenant, kid per tenant). All repositories add tenant-scoped finders; no `findAll()`. Follow D-TEC-006 (DBRef tenant mitigation) and D-TEC-005 (programmatic indexes). **All 12 `initial_data*.json` seed files updated together** for any seeded model changed.

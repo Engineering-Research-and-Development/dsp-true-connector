@@ -25,7 +25,7 @@ services:
 
   ### intstance a
   connector-a:
-    image: ghcr.io/engineering-research-and-development/dsp-true-connector:test
+    image: ghcr.io/engineering-research-and-development/dsp-true-connector:${IMAGE_TAG:-test}
     deploy:
       resources:
         limits:
@@ -57,6 +57,7 @@ services:
     volumes:
       - ./connector_a_resources:/config
       - ./tc_cert:/cert
+      - dcp_signing_a:/home/nobody/data/dcp
       - ./:/home/nobody/ftp
       - tc_a_log:/var/log/tc
 
@@ -73,7 +74,7 @@ services:
 
   ### instance b
   connector-b:
-    image: ghcr.io/engineering-research-and-development/dsp-true-connector:test
+    image: ghcr.io/engineering-research-and-development/dsp-true-connector:${IMAGE_TAG:-test}
     deploy:
       resources:
         limits:
@@ -105,6 +106,7 @@ services:
     volumes:
       - ./connector_b_resources:/config
       - ./tc_cert:/cert
+      - dcp_signing_b:/home/nobody/data/dcp
       - ./:/home/nobody/ftp
       - tc_b_log:/var/log/tc
 
@@ -125,6 +127,8 @@ networks:
 
 volumes:
   rustfs_data: { }
+  dcp_signing_a: { }
+  dcp_signing_b: { }
   tc_a_log: { }
   mongodb-data_a: { }
   mongodb-configdb_a: { }

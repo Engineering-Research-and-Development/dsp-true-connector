@@ -18,6 +18,7 @@ import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -29,7 +30,6 @@ import java.util.stream.Collectors;
  */
 @RestController
 @RequestMapping(path = ApiEndpoints.TENANTS_V1,
-        consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.APPLICATION_JSON_VALUE)
 @Slf4j
 public class TenantAPIController {
@@ -128,9 +128,11 @@ public class TenantAPIController {
      * @param request the tenant create request
      * @return 200 OK with the created tenant
      */
-    @PostMapping
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<GenericApiResponse<Tenant>> createTenant(@RequestBody TenantCreateRequest request) {
-        Tenant tenant = request.toTenant();
+        Tenant tenant = StringUtils.hasText(request.getParticipantId())
+                ? request.toTenant()
+                : request.toTenant(tenantService.resolveParticipantId(request.getId(), null));
         log.info("Creating tenant: {}", tenant.getId());
         Tenant saved = tenantService.saveTenant(tenant, request.toCredentialsRequest());
         return ResponseEntity.ok(GenericApiResponse.success(saved, "Tenant created"));

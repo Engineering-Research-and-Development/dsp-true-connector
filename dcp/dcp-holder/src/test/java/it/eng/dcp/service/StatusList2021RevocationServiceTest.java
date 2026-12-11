@@ -51,7 +51,7 @@ class StatusList2021RevocationServiceTest {
     @Test
     @DisplayName("isRevoked returns false when credentialStatus is missing")
     void testIsRevoked_NoCredentialStatus() {
-        VerifiableCredential vc = VerifiableCredential.Builder.newInstance()
+        VerifiableCredential vc = VerifiableCredential.Builder.newInstance().participantContextId("default")
                 .id("urn:uuid:test-vc-1")
                 .holderDid("did:web:holder.example")
                 .credentialType("VerifiableCredential")
@@ -228,7 +228,7 @@ class StatusList2021RevocationServiceTest {
         credentialStatus.put("statusListCredential", statusListUrl);
         credentialStatus.put("statusListIndex", statusListIndex);
 
-        return VerifiableCredential.Builder.newInstance()
+        return VerifiableCredential.Builder.newInstance().participantContextId("default")
                 .id("urn:uuid:test-vc-" + statusListIndex)
                 .holderDid("did:web:holder.example")
                 .credentialType("VerifiableCredential")

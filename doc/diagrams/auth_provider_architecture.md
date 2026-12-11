@@ -11,7 +11,7 @@
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │  AuthenticationModeResolver                                                  │
 │                                                                              │
-│  Reads: application.auth.provider = KEYCLOAK | BASIC | DISABLED             │
+│  Reads: application.auth.provider = KEYCLOAK | INTERNAL | DISABLED          │
 │         application.auth.dcp.enabled = true | false                         │
 │                                                                              │
 │  Validates:                                                                  │
@@ -21,26 +21,33 @@
                                       │
                                       ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│  ConnectorSecurityConfig — Three Ordered SecurityFilterChain Beans          │
+│  ConnectorSecurityConfig — Six Ordered SecurityFilterChain Beans            │
 │                                                                              │
-│  @Order(1)  Admin chain    /api/**  /actuator/**  /env                      │
-│             Always uses auth.provider — never DCP                           │
+│  @Order(0)  Internal chain /internal/**  (loopback calls, ROLE_INTERNAL)     │
+│             In-memory-key token; permitAll() when DISABLED                  │
 │                                                                              │
-│  @Order(2)  Protocol chain /connector/**  /catalog/**                       │
-│                            /negotiations/**  /transfers/**                  │
-│             Uses DCP when dcp.enabled=true, otherwise auth.provider         │
+│  @Order(1)  Public chain   explicit allow-list                              │
 │                                                                              │
-│  @Order(3)  Default chain  /**   → permitAll()                              │
+│  @Order(2)  Admin chain    /api/** /actuator/** /env                         │
+│             UI provider; DCP admin authorities map to ADMIN/SUPER_ADMIN     │
+│                                                                              │
+│  @Order(3)  DSP chain      DSP protocol paths                                │
+│             DCP when application.auth.dcp.enabled=true, else provider      │
+│                                                                              │
+│  @Order(4)  DCP chain      /dcp/** /issuer/** and participant-prefixed forms│
+│             DCP Self-Issued ID Token; independent of DSP DCP switch          │
+│                                                                              │
+│  @Order(5)  Default chain  unmatched paths → denyAll()                      │
 └─────────────────────────────────────────────────────────────────────────────┘
                                       │
                           ┌───────────┴────────────┬───────────────┐
                           ▼                        ▼               ▼
           ┌───────────────────────┐  ┌──────────────────┐  ┌────────────────┐
-          │ KEYCLOAK mode         │  │ BASIC mode        │  │ DISABLED mode  │
-          │ ─────────────         │  │ ──────────        │  │ ─────────────  │
-          │ KeycloakAuthFilter    │  │ HTTP Basic Auth   │  │ permitAll()    │
-          │ JWT validation        │  │ UserDetailsService│  │ (no auth)      │
-          │ KeycloakRoleConverter │  │ (MongoDB)         │  │                │
+          │ KEYCLOAK mode         │  │ INTERNAL mode     │  │ DISABLED mode  │
+          │ ─────────────         │  │ ─────────────     │  │ ─────────────  │
+          │ KeycloakAuthFilter    │  │ UI / protocol JWT │  │ permitAll()    │
+          │ JWT validation        │  │ kind per chain    │  │ matched zones  │
+          │ Realm role converter  │  │ role checks       │  │                │
           └───────────────────────┘  └──────────────────┘  └────────────────┘
 ```
 
@@ -52,28 +59,39 @@
 tools/src/main/java/it/eng/tools/auth/
 │
 ├── 📦 [Root Package]
-│   ├── AuthProvider.java                      (interface — outbound token fetch)
-│   ├── AuthenticationMode.java                (enum: KEYCLOAK, BASIC, DISABLED)
+│   ├── AuthenticationMode.java                (enum: KEYCLOAK, INTERNAL, DISABLED)
 │   ├── AuthenticationModeResolver.java        (resolves provider + dcp.enabled)
-│   └── AuthenticationCache.java               (thread-safe outbound token cache)
+│   ├── M2mTokenCache.java                     (outbound token cache, keyed per client and endpoint)
+│   └── M2mTokenUnavailableException.java      (outbound token could not be obtained)
 │
 ├── 📦 condition/
 │   ├── KeycloakAuthenticationModeCondition.java
-│   ├── BasicAuthenticationModeCondition.java
-│   ├── BasicOrDisabledAuthenticationModeCondition.java
-│   └── DcpEnabledCondition.java
+│   ├── InternalAuthenticationModeCondition.java
+│   └── InternalOrDisabledAuthenticationModeCondition.java
+│
+├── 📦 internal/
+│   ├── InternalCallTokenIssuer.java           (token for loopback calls, in-memory key)
+│   └── InternalCallClaims.java                (claim names and constants)
 │
 └── 📦 keycloak/
-    ├── KeycloakAuthenticationService.java     (implements AuthProvider)
-    └── KeycloakAuthenticationProperties.java  (@ConfigurationProperties)
+    ├── KeycloakAuthenticationService.java     (client-credentials token from the platform discovery document)
+    └── KeycloakAuthenticationProperties.java  (@ConfigurationProperties, application.keycloak.backend.*)
 
 connector/src/main/java/it/eng/connector/configuration/
 │
 ├── ConnectorSecurityConfig.java               (unified security config)
 ├── KeycloakAuthenticationFilter.java          (JWT Bearer validation)
 ├── KeycloakRealmRoleConverter.java            (realm_access.roles → authorities)
-├── DcpAuthenticationFilter.java               (stub — future DCP validation)
 └── DataspaceProtocolEndpointsAuthenticationEntryPoint.java
+
+dcp/dcp-common/src/main/java/it/eng/dcp/common/security/   (DCP protocol authentication component)
+│
+├── DcpAuthenticationFilter.java               (Bearer Self-Issued ID Token → participant → AuthenticationManager; 401 otherwise)
+├── DcpAuthenticationProvider.java             (verifies via DcpCallerVerifier; never falls through)
+├── DcpCallerVerifier.java                     (SPI implemented by dcp-verifier's VerifierServiceCallerVerifier)
+├── DcpBearerToken.java                        (unauthenticated request: token + routed participant)
+├── DcpCallerAuthentication.java               (authenticated: DcpCaller principal, ROLE_CONNECTOR)
+└── DcpCaller.java                             (verified caller DID, participant context, access token claims, scopes)
 ```
 
 ---
@@ -92,7 +110,7 @@ connector/src/main/java/it/eng/connector/configuration/
 │     Read: application.auth.provider                           │
 │                                                                │
 │           ├─ "KEYCLOAK" ──────────────────► KEYCLOAK          │
-│           ├─ "BASIC"    ──────────────────► BASIC             │
+│           ├─ "INTERNAL" ──────────────────► INTERNAL          │
 │           ├─ "DISABLED" ──────────────────► DISABLED          │
 │           └─ not set   ───────────────────► KEYCLOAK (default)│
 │                                                                │
@@ -109,20 +127,20 @@ connector/src/main/java/it/eng/connector/configuration/
 │     @Conditional(KeycloakAuthenticationModeCondition)         │
 │       → KeycloakAuthenticationFilter                          │
 │       → KeycloakRealmRoleConverter                            │
-│       → JwtDecoder                                            │
-│       → KeycloakAuthenticationService                         │
-│       → AuthenticationCache                                   │
+│       → TrustedIssuerRegistry + issuer-selecting JwtDecoder   │
+│       → KeycloakAuthenticationService (+ M2mTokenCache)       │
 │                                                                │
-│     @Conditional(BasicAuthenticationModeCondition)            │
-│       → DaoAuthenticationProvider                             │
-│       → AuthenticationManager                                 │
+│     @Conditional(InternalAuthenticationModeCondition)         │
+│       → JwtService (UI and protocol JWTs)                     │
+│       → InternalJwtAuthenticationFilter per chain             │
 │                                                                │
-│     @Conditional(BasicOrDisabledAuthenticationModeCondition)  │
+│     @Conditional(InternalOrDisabledAuthenticationModeCondition)│
 │       → UserService  (UserDetailsService, MongoDB-backed)     │
 │       → UserApiController  (/api/v1/users active)             │
 │                                                                │
 │     @Conditional(DcpEnabledCondition)                         │
-│       → DcpAuthenticationFilter (stub)                        │
+│       → selects DCP for the DSP chain only                    │
+│     DCP chain uses library groups independently               │
 └───────────────────────────────────────────────────────────────┘
                           │
                           ▼
@@ -139,39 +157,49 @@ connector/src/main/java/it/eng/connector/configuration/
 ```
                     ConnectorSecurityConfig
                     ┌───────────────────────────────────────────┐
-                    │  Three SecurityFilterChain beans          │
+                    │  Six SecurityFilterChain beans            │
                     │                                           │
-                    │  @Order(1) adminFilterChain               │
+                    │  @Order(0) internalFilterChain            │
+                    │    matcher: /internal/**                  │
+                    │    auth:    internal-call token           │
+                    │             loopback peer only, all modes │
+                    │                                           │
+                    │  @Order(1) publicFilterChain              │
+                    │    matcher: public allow-list              │
+                    │                                           │
+                    │  @Order(2) adminFilterChain               │
                     │    matcher: /api/** /actuator/** /env      │
-                    │    auth:    always auth.provider           │
+                    │    auth:    UI provider, never DCP         │
                     │                                           │
-                    │  @Order(2) protocolFilterChain            │
-                    │    matcher: /connector/** /catalog/**      │
-                    │             /negotiations/** /transfers/** │
+                    │  @Order(3) protocolFilterChain            │
+                    │    matcher: /{tenantId}/connector/** ...   │
+                    │             /{tenantId}/catalog/**         │
+                    │             /{tenantId}/negotiations/**    │
+                    │             /{tenantId}/transfers/**       │
                     │    auth:    DCP (if dcp.enabled=true)     │
-                    │             else auth.provider            │
+                    │             replaces auth.provider        │
                     │                                           │
-                    │  @Order(3) defaultFilterChain             │
-                    │    matcher: /**                           │
-                    │    auth:    permitAll()                   │
+                    │  @Order(4) dcpProtocolFilterChain         │
+                    │    matcher: DCP EndpointGroups            │
+                    │    auth:    DCP Self-Issued ID Token       │
+                    │                                           │
+                    │  @Order(5) defaultFilterChain             │
+                    │    matcher: unmatched paths                │
+                    │    auth:    denyAll()                      │
                     └───────────────────────────────────────────┘
                                         │
               ┌─────────────────────────┼─────────────────────────┐
               ▼                         ▼                         ▼
 ┌─────────────────────┐   ┌──────────────────────┐   ┌─────────────────────┐
-│ KEYCLOAK mode       │   │ BASIC mode            │   │ DISABLED mode       │
+│ KEYCLOAK mode       │   │ INTERNAL mode         │   │ DISABLED mode       │
 │ ─────────────────── │   │ ──────────────────    │   │ ─────────────────── │
-│ anonymous disabled  │   │ anonymous disabled    │   │ permitAll()         │
-│ KeycloakAuthFilter  │   │ httpBasic(...)        │   │ (all chains)        │
-│   ↓ JWT decode      │   │   ↓ UserDetailsService│   │                     │
-│   ↓ role conversion │   │   ↓ MongoDB lookup    │   │ /api/v1/users       │
-│   ↓ SecurityContext │   │   ↓ SecurityContext   │   │ still active        │
-│ anyRequest()        │   │ anyRequest()          │   │                     │
-│   hasRole(ADMIN)    │   │   hasRole(ADMIN)      │   │                     │
-│   hasRole(CONNECTOR)│   │   hasRole(CONNECTOR)  │   │                     │
+│ UI issuers on admin │   │ UI JWT on admin       │   │ matched chains      │
+│ platform on DSP     │   │ protocol JWT on DSP   │   │ permitAll()         │
+│ DCP on DCP (+ DSP   │   │ DCP on DCP (+ DSP     │   │ unmatched denyAll() │
+│   when enabled)     │   │   when enabled)       │   │                     │
 │                     │   │                       │   │                     │
-│ 401 → DSP-format    │   │ 401 → DSP-format      │   │                     │
-│   JSON error body   │   │   JSON error body     │   │                     │
+│ wrong-zone tokens   │   │ wrong-kind JWTs       │   │                     │
+│ return 401          │   │ return 401            │   │                     │
 └─────────────────────┘   └──────────────────────┘   └─────────────────────┘
 ```
 
@@ -202,16 +230,40 @@ connector/src/main/java/it/eng/connector/configuration/
                ┌───────────────────────────────┐
                │ 3. KeycloakAuthFilter         │
                │    Extract Bearer token       │
-               │    JwtDecoder.decode()        │
-               │    Validate signature/expiry  │
+               │    Registry selects issuer    │
+               │    from unverified iss, then  │
+               │    decode + validate sig/exp  │
+               │    Protocol chain: platform   │
+               │    only (aud, azp, CONNECTOR) │
+               │    Admin chain: tenant and    │
+               │    connector-admin only;      │
+               │    platform is DSP-only       │
+               │    (per-issuer aud/azp/role/  │
+               │    tenant_id rules; a role of │
+               │    another realm: 401 + audit)│
                └───────────────────────────────┘
                                │
                                ▼
                ┌───────────────────────────────┐
                │ 4. KeycloakRealmRoleConverter │
                │    Extract realm_access.roles │
-               │    Map to ROLE_ADMIN /         │
-               │    ROLE_CONNECTOR authorities │
+               │    Allow-list per issuer type │
+               │    Tenant: ROLE_ADMIN         │
+               │    connector-admin:           │
+               │      ROLE_SUPER_ADMIN         │
+               │    Platform: ROLE_CONNECTOR   │
+               │    only on DSP protocol       │
+               │    other roles are dropped    │
+               └───────────────────────────────┘
+                               │
+                               ▼
+               ┌───────────────────────────────┐
+               │ 4b. ApiTenantContextFilter    │
+               │    (/api/**, both modes)      │
+               │    tenant = tenant_id claim   │
+               │    X-Tenant-Id: super-admin   │
+               │    only (400 unknown/disabled,│
+               │    403 any other principal)   │
                └───────────────────────────────┘
                                │
                                ▼
@@ -234,12 +286,12 @@ connector/src/main/java/it/eng/connector/configuration/
 
 ---
 
-## Request Flow — BASIC Mode
+## Request Flow — INTERNAL Mode
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                    Incoming HTTP Request                         │
-│          Authorization: Basic <base64(user:password)>           │
+│                 Authorization: Bearer <JWT>                     │
 └─────────────────────────────────────────────────────────────────┘
                                │
                                ▼
@@ -249,26 +301,28 @@ connector/src/main/java/it/eng/connector/configuration/
                                │
                                ▼
                ┌───────────────────────────────┐
-               │ 2. BasicAuthenticationFilter  │
-               │    Decode Base64 credentials  │
-               │    UserDetailsService lookup  │
-               │    (MongoDB via UserService)  │
-               │    Password validation        │
-               │    Build SecurityContext      │
+               │ 2. InternalJwtAuthentication │
+               │    Filter in the matched zone │
+               │    Verify HS256 signature and │
+               │    expiry; reject refresh JWT │
+               │    Admin accepts UI JWT       │
+               │    DSP accepts protocol JWT   │
                └───────────────────────────────┘
                                │
                                ▼
                ┌───────────────────────────────┐
                │ 3. Authorization Check        │
-               │    /api/**      → ROLE_ADMIN  │
-               │    Protocol/**  → ROLE_CONNECTOR│
+               │    /api/**      → admin roles │
+               │    DSP protocol → CONNECTOR   │
+               │    DCP protocol → DCP endpoint│
+               │                     validation│
                └───────────────────────────────┘
                                │
                ┌──────────────┴──────────────┐
                ▼ Authorized                  ▼ Unauthorized
 ┌─────────────────────────┐   ┌──────────────────────────────┐
 │ Controller Method       │   │ AuthenticationEntryPoint     │
-└─────────────────────────┘   │ → DSP-format 401 JSON body  │
+└─────────────────────────┘   │ → 401 for a wrong token kind │
                                └──────────────────────────────┘
 ```
 
@@ -276,19 +330,18 @@ connector/src/main/java/it/eng/connector/configuration/
 
 ## Authentication Matrix
 
-```
-┌──────────────────┬──────────────┬──────────────────────────┬─────────────────────────────────┐
-│ auth.provider    │ dcp.enabled  │ /api/** /actuator/**     │ Protocol endpoints¹             │
-├──────────────────┼──────────────┼──────────────────────────┼─────────────────────────────────┤
-│ KEYCLOAK         │ false        │ Keycloak JWT → ROLE_ADMIN│ Keycloak JWT → ROLE_CONNECTOR   │
-│ KEYCLOAK         │ true         │ Keycloak JWT → ROLE_ADMIN│ DCP stub → ROLE_CONNECTOR       │
-│ BASIC            │ false        │ HTTP Basic → ROLE_ADMIN  │ HTTP Basic → ROLE_CONNECTOR     │
-│ BASIC            │ true         │ HTTP Basic → ROLE_ADMIN  │ DCP stub → ROLE_CONNECTOR       │
-│ DISABLED         │ false        │ permitAll()              │ permitAll()                     │
-│ DISABLED         │ true         │ startup error ❌         │ startup error ❌                │
-└──────────────────┴──────────────┴──────────────────────────┴─────────────────────────────────┘
-¹ /connector/** /catalog/** /negotiations/** /transfers/**
-```
+| `auth.provider` | `dcp.enabled` | Admin / UI | DSP protocol¹ | DCP protocol² | Public / unmatched |
+|---|---:|---|---|---|---|
+| `KEYCLOAK` | `false` | Tenant / connector-admin UI JWT | Platform JWT | DCP endpoint token validation | Public allow-list / deny |
+| `KEYCLOAK` | `true` | Tenant / connector-admin UI JWT | DCP Self-Issued ID Token | DCP endpoint token validation | Public allow-list / deny |
+| `INTERNAL` | `false` | UI JWT | Protocol JWT | DCP endpoint token validation | Public allow-list / deny |
+| `INTERNAL` | `true` | UI JWT | DCP Self-Issued ID Token | DCP endpoint token validation | Public allow-list / deny |
+| `DISABLED` | `false` | `permitAll()` | `permitAll()` | DCP endpoint token validation | Public allow-list / deny |
+| `DISABLED` | `true` | Startup error | Startup error | Startup error | — |
+
+DSP endpoints: `/connector/**`, `/catalog/**`, `/negotiations/**`, `/transfers/**` and tenant-prefixed forms.
+
+DCP endpoints: configured DCP and Issuer base paths, with and without a participant prefix. The DCP authentication switch only selects authentication for the DSP zone.
 
 ---
 
@@ -304,23 +357,86 @@ connector/src/main/java/it/eng/connector/configuration/
 │  ┌──────────────────────┐       ┌──────────────────────┐   │
 │  │  Keycloak            │       │  DSP Connector       │   │
 │  │  Port: 8180          │◄──────┤  Port: 8080          │   │
-│  │  Realm: dsp-connector│  JWT  │                      │   │
-│  │                      │ Tokens│  application.        │   │
-│  │  Users:              │       │  auth.provider=      │   │
-│  │  admin@test.com      │       │  KEYCLOAK            │   │
-│  │    → ROLE_ADMIN      │       │                      │   │
-│  │  connector@test.com  │       │  jwt.issuer-uri=     │   │
-│  │    → ROLE_CONNECTOR  │       │  http://keycloak:    │   │
-│  └──────────────────────┘       │  8180/realms/        │   │
-│                                 │  dsp-connector       │   │
-│                                 └──────────────────────┘   │
+│  │  Realms:             │  JWT  │                      │   │
+│  │   platform           │ Tokens│  application.        │   │
+│  │   connector-admin    │       │  auth.provider=      │   │
+│  │   tenant-<name>      │       │  KEYCLOAK            │   │
+│  │                      │       │                      │   │
+│  │  Tenant admin        │       │  keycloak.base-url=  │   │
+│  │    → ROLE_ADMIN      │       │  http://keycloak:8180│   │
+│  │  platform client     │       │  (issuer registry)   │   │
+│  │    → ROLE_CONNECTOR  │       └──────────────────────┘   │
+│  └──────────────────────┘                                   │
 │                                                              │
 │  Flow: User → Keycloak Login → JWT Token → Connector API   │
 │                                                              │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### Scenario 2: Basic Authentication (Standalone)
+Instead of one fixed issuer, the connector keeps a trusted-issuer registry:
+
+```
+Bearer token ──► read unverified iss (selects only, never fetched)
+                      │
+                      ▼
+        ┌───────────────────────────────────────────────┐
+        │ TrustedIssuerRegistry                         │
+        │  static : <base-url>/realms/platform          │
+        │           <base-url>/realms/connector-admin   │
+        │  dynamic: <base-url>/realms/<tenant.realm>    │
+        │           (enabled tenants, looked up on      │
+        │            every request, no cache)           │
+        └───────────────────────────────────────────────┘
+          unknown issuer ──► 401, no network request
+                      │ known
+                      ▼
+        per-issuer cached decoder (loaded on first use):
+          GET <issuer>/.well-known/openid-configuration
+          GET jwks_uri  (cached 5 min, refetch on unknown kid)
+          verify signature, exp, nbf, exact iss
+```
+
+Each chain accepts a different set of issuers (see [security.md](../security.md#trusted-issuers)):
+
+| Chain | Trusted issuers | Extra checks |
+|-------|-----------------|--------------|
+| Protocol (`/connector/**`, `/catalog/**`, `/negotiations/**`, `/transfers/**`) | `platform` only | `aud`, `azp` equals `application.keycloak.platform-client-id`, realm role `CONNECTOR`; anything else, including tenant and super-admin tokens, gets 401 |
+| Admin (`/api/**`, `/actuator/**`, `/env`) | tenant realms and `connector-admin` | Platform issuer is not trusted on admin routes; a platform token gets 401 |
+| Internal (`/internal/**`) | none from Keycloak | Internal-call token signed with an in-memory key, `ROLE_INTERNAL`, loopback peer |
+
+Rules the admin chain applies per issuer type; the `platform` rule applies only to DSP protocol routes:
+
+```
+                       aud        azp                 allowed role   tenant_id
+ tenant realm        ─ audience ─ ui-client-id ────── ADMIN        ─ required, = tenant of the realm
+ connector-admin     ─ audience ─ ui-client-id ────── SUPER_ADMIN  ─ absent
+ platform            ─ audience ─ platform-client-id─ CONNECTOR    ─ absent
+
+ privileged role of ANOTHER realm in the token ─► 401 + SECURITY_REALM_ROLE_VIOLATION audit
+ (role names alone are never trusted; the issuing realm decides)
+```
+
+Tenant context and delegation (`ApiTenantContextFilter`, `/api/**`, both modes):
+
+```
+ token tenant_id ───────────────► tenant context (tenant users)
+ super-admin, no X-Tenant-Id ───► no tenant (cross-tenant view)
+ super-admin + X-Tenant-Id ─────► enabled tenant: delegated, TENANT_DELEGATION audit
+                                  unknown/disabled tenant: 400
+ any other principal + X-Tenant-Id ► 403
+```
+
+Users (`KEYCLOAK` mode): the connector has no user API (`/api/v1/users/**` answers 404 for a
+super-admin). Super-admins live in `connector-admin`, tenant users in their tenant's realm with a
+`tenant_id` equal to the tenant `_id`; both are managed in Keycloak.
+
+See [D-ARC-006](../decisions/architecture/D-ARC-006-per-realm-role-allow-list-and-per-tenant-realm-credentials.md).
+
+The UI signs in to Keycloak directly (authorization code + PKCE) and logs out through Keycloak. The
+connector only validates the resulting tokens: in `KEYCLOAK` mode it has no login, refresh, logout
+or password-change route (see [security.md](../security.md#getting-tokens)).
+
+### Scenario 2: Internal Authentication
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -330,17 +446,16 @@ connector/src/main/java/it/eng/connector/configuration/
 │  ┌──────────────────────┐       ┌──────────────────────┐   │
 │  │  MongoDB             │       │  DSP Connector       │   │
 │  │  Port: 27017         │◄──────┤  Port: 8080          │   │
-│  │                      │ User  │                      │   │
-│  │  Collections:        │ Lookup│  application.        │   │
-│  │  - users             │       │  auth.provider=      │   │
-│  │    (email, password, │       │  BASIC               │   │
-│  │     roles)           │       │                      │   │
-│  └──────────────────────┘       │  /api/v1/users       │   │
-│                                 │  (user management)   │   │
+│  │  users collection    │ Login │                      │   │
+│  │  email/password/roles│ check │  application.        │   │
+│  │                      │       │  auth.provider=      │   │
+│  │                      │       │  INTERNAL            │   │
+│  └──────────────────────┘       │  /api/v1/auth/login  │   │
+│                                 │  issues JWT pair     │   │
 │                                 └──────────────────────┘   │
 │                                                              │
-│  Flow: User → Basic Auth Header → MongoDB Lookup →         │
-│        Connector API                                         │
+│  Flow: User → email/password login → MongoDB check →         │
+│        UI JWT → admin API; protocol JWT → DSP peer           │
 │                                                              │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -354,12 +469,13 @@ connector/src/main/java/it/eng/connector/configuration/
 │                                                                  │
 │  ┌──────────────────────────────────────────┐                   │
 │  │  Keycloak  (Port: 8180)                  │                   │
-│  │  Realm: dsp-connector                    │                   │
-│  │  Clients: consumer-backend,              │                   │
-│  │           provider-backend               │                   │
+│  │  Realm: platform                         │                   │
+│  │  Client: dsp-connector-backend           │                   │
+│  │  (tenant realms and connector-admin      │                   │
+│  │   serve the UI and are not used here)    │                   │
 │  └──────────┬──────────────────────┬────────┘                   │
-│             │ JWT (ROLE_ADMIN/     │ JWT (ROLE_CONNECTOR)       │
-│             │  ROLE_CONNECTOR)     │                            │
+│             │ client credentials   │ client credentials         │
+│             │ token (CONNECTOR)    │ token (CONNECTOR)          │
 │             ▼                      ▼                            │
 │  ┌─────────────────────┐  ┌─────────────────────┐              │
 │  │  Consumer Connector │  │  Provider Connector │              │
@@ -379,6 +495,65 @@ connector/src/main/java/it/eng/connector/configuration/
 └─────────────────────────────────────────────────────────────────┘
 ```
 
+Each connector requests its token from the token endpoint in the discovery document of the `platform`
+realm, caches it until 30 seconds before it expires, and sends it as the Bearer token. The receiving
+connector accepts it only when `aud`, `azp` and the `CONNECTOR` role match (see
+[security.md](../security.md#protocol-trust-in-keycloak-mode)). If the token request fails, the protocol
+call is not sent (see [security.md](../security.md#outbound-connector-to-connector-token)).
+
+### Scenario 4: Loopback calls on `/internal`
+
+```
+┌────────────────────────────── one connector JVM ────────────────────────────┐
+│                                                                              │
+│  negotiation / data-transfer service                                         │
+│    InternalCallTokenIssuer: new token per call                               │
+│      HMAC-SHA256, key from SecureRandom at startup, memory only              │
+│      sub=internal-call  roles=[ROLE_INTERNAL]  tenant_id  exp=+60 s          │
+│        │                                                                     │
+│        │  HTTP to localhost, Authorization: Bearer <internal-call token>     │
+│        ▼                                                                     │
+│  @Order(0) internal chain  /internal/**                                      │
+│    verify signature, iss, exp (5 s skew)      → 401 if not an internal token │
+│    require ROLE_INTERNAL                      → 403 if missing               │
+│    require loopback TCP peer (not X-Forwarded-For) → 403 otherwise           │
+│    tenant context from the token's tenant_id (X-Tenant-Id is never read)     │
+│        │                                                                     │
+│        ▼                                                                     │
+│  /internal/v1/offers/validate  /internal/v1/agreements/{id}/enforce          │
+│  /internal/v1/datasets/{id}/formats  /internal/v1/datasets/{id}/artifact     │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+The zone works the same in `INTERNAL` and `KEYCLOAK` mode and needs no configuration. See
+[D-ARC-005](../decisions/architecture/D-ARC-005-internal-call-zone-with-in-memory-key.md).
+
+### Scenario 5: Outbound protocol token in `INTERNAL` mode
+
+```
+┌─ connector A ──────────────────────────┐          ┌─ connector B ─────────────────────────┐
+│ CredentialUtils.getConnectorCredentials│          │ INTERNAL protocol chain               │
+│   M2mTokenCache slot "connector-m2m"   │          │   InternalJwtAuthenticationFilter     │
+│     miss → InternalProtocolTokenIssuer │          │     verify HS256 with its own         │
+│       JwtService.issueProtocolToken()  │          │     application.security.jwt.secret   │
+│       HS256, application.security.     │  HTTP    │     (must equal A's)                  │
+│       jwt.secret                       │ ───────▶ │   require ROLE_CONNECTOR              │
+│       sub=connector                    │ Bearer   │     → 401 invalid, 403 other role     │
+│       realm_access.roles=[CONNECTOR]   │          │   principal name = email, or sub      │
+│       iat exp jti (no email, no tenant)│ ◀─────── │                                       │
+│   no login, no user lookup             │ 401: A   │                                       │
+│                                        │ evicts   │                                       │
+│                                        │ the slot │                                       │
+│                                        │ and      │                                       │
+│                                        │ retries  │                                       │
+│                                        │ once     │                                       │
+└────────────────────────────────────────┘          └───────────────────────────────────────┘
+```
+
+The token is not tied to a user, so no seeded connector account is needed. It differs from the
+internal-call token of Scenario 4 in key, authority, audience and caching; see
+[security.md](../security.md#protocol-token-vs-internal-call-token).
+
 ---
 
 ---
@@ -386,10 +561,10 @@ connector/src/main/java/it/eng/connector/configuration/
 ## Configuration Reference
 
 ```properties
-# Required — KEYCLOAK | BASIC | DISABLED  (default: KEYCLOAK)
+# Required — KEYCLOAK | INTERNAL | DISABLED  (default: KEYCLOAK)
 application.auth.provider=KEYCLOAK
 
-# Optional DCP override for protocol endpoints (/connector/** /catalog/** etc.)
+# Optional DCP override for DSP protocol endpoints
 # Cannot be combined with DISABLED.
 # application.auth.dcp.enabled=false
 ```
@@ -399,25 +574,33 @@ application.auth.provider=KEYCLOAK
 ```properties
 application.auth.provider=KEYCLOAK
 
-spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:8180/realms/dsp-connector
-spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:8180/realms/dsp-connector/protocol/openid-connect/certs
+application.keycloak.base-url=http://localhost:8180
+application.keycloak.audience=dsp-true-connector
+application.keycloak.platform-realm=platform
+application.keycloak.admin-realm=connector-admin
 
-keycloak.auth-server-url=http://localhost:8180
-keycloak.realm=dsp-connector
-keycloak.resource=dsp-connector-consumer-backend
-keycloak.credentials.secret=dsp-connector-consumer-secret
+# Only accepted on protocol routes: the azp of the platform token
+application.keycloak.platform-client-id=dsp-connector-backend
+
+# The azp of tenant and connector-admin tokens (the UI's public client)
+application.keycloak.ui-client-id=keycloak-api
+
+# Outbound client (platform realm); the token endpoint comes from the realm's discovery document
+application.keycloak.backend.client-id=dsp-connector-backend
+application.keycloak.backend.client-secret=dsp-connector-backend-secret
+application.keycloak.backend.token-caching=true
 ```
 
-`/api/v1/users` returns **404** in this mode — user management is handled in the Keycloak Admin Console.
+The connector exposes no user API in this mode (`/api/v1/users/**` answers 404); users are created and changed in Keycloak.
 
-### BASIC Mode
+### INTERNAL Mode
 
 ```properties
-application.auth.provider=BASIC
+application.auth.provider=INTERNAL
 ```
 
-Users are stored in MongoDB and seeded from `initial_data.json` on startup.
-`/api/v1/users` endpoints are active for user management.
+Users are stored in MongoDB and seeded from `initial_data.json` on startup. `POST /api/v1/auth/login`
+issues a UI JWT pair; connector-to-connector DSP calls use a distinct protocol JWT.
 
 ### DISABLED Mode
 
@@ -425,7 +608,7 @@ Users are stored in MongoDB and seeded from `initial_data.json` on startup.
 application.auth.provider=DISABLED
 ```
 
-All endpoints open — `permitAll()`. **Do not use in production.**
+Matched endpoints are open — `permitAll()`; unmatched paths are denied. **Do not use in production.**
 
 ---
 
@@ -445,19 +628,20 @@ All endpoints open — `permitAll()`. **Do not use in production.**
 | `JwtAuthenticationToken` | Replaced by Spring's `JwtAuthenticationToken` |
 | `DataspaceProtocolEndpointsAuthenticationFilter` | Replaced by filter chain URL matching |
 | `LegacyAuthenticationModeCondition` | LEGACY mode removed |
-| `NonKeycloakAuthenticationModeCondition` | Replaced by `BasicOrDisabledAuthenticationModeCondition` |
+| `NonKeycloakAuthenticationModeCondition` | Replaced by `InternalOrDisabledAuthenticationModeCondition` |
 | DAPS SSL bundle properties | No longer needed |
 
 ### Added
 
 | Added | Description |
 |-------|-------------|
-| `ConnectorSecurityConfig` | Unified config with 3 ordered `SecurityFilterChain` beans |
-| `AuthenticationMode.BASIC` | New auth mode enum value |
-| `BasicAuthenticationModeCondition` | Condition: active when `provider=BASIC` |
-| `BasicOrDisabledAuthenticationModeCondition` | Condition: active when `provider=BASIC` or `DISABLED` |
-| `DcpEnabledCondition` | Condition: active when `dcp.enabled=true` |
-| `DcpAuthenticationFilter` | Pass-through stub for future DCP JWT validation |
+| `ConnectorSecurityConfig` | Unified config with 6 ordered `SecurityFilterChain` beans (internal, public, admin, DSP, DCP, deny-by-default) |
+| `AuthenticationMode.INTERNAL` | Self-issued UI JWTs and connector protocol JWTs signed with the configured INTERNAL secret |
+| `InternalAuthenticationModeCondition` | Enables INTERNAL-only authentication components |
+| `InternalOrDisabledAuthenticationModeCondition` | Enables components used by INTERNAL and DISABLED modes |
+| `DcpEnabledCondition` | Condition: active when `application.auth.dcp.enabled=true` |
+| `DcpEndpointGroups` (`dcp-common`) | Publishes DCP protocol, administration and public endpoint groups |
+| `DcpAuthenticationFilter` (`dcp-common`) | Authenticates the DSP zone when `application.auth.dcp.enabled=true`; DCP protocol endpoints validate tokens in their role-specific controllers |
 
 ---
 

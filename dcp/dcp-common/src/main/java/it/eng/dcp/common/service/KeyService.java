@@ -7,6 +7,8 @@ import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.config.DidDocumentConfig;
+import it.eng.dcp.common.model.KeyMetadata;
+import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.common.util.SelfSignedCertGenerator;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
@@ -14,13 +16,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.math.BigInteger;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.*;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
@@ -34,6 +41,8 @@ import java.util.Base64;
 import java.util.Enumeration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 import static java.util.UUID.randomUUID;
 
@@ -44,6 +53,7 @@ import static java.util.UUID.randomUUID;
 @Service
 public class KeyService {
     private static final Logger log = LoggerFactory.getLogger(KeyService.class);
+    private static final Map<Path, ReentrantLock> KEYSTORE_LOCKS = new ConcurrentHashMap<>();
 
     private final KeyMetadataService keyMetadataService;
     private final DcpAuditEventPublisher auditPublisher;
@@ -53,8 +63,6 @@ public class KeyService {
         this.keyMetadataService = keyMetadataService;
         this.auditPublisher = auditPublisher;
     }
-
-    private KeyPair keyPair;
 
     // TTL for key cache in seconds (default: 1 day)
     private long keyCacheTtlSeconds = 86400;
@@ -89,11 +97,51 @@ public class KeyService {
      * @return The loaded KeyPair for the active alias
      */
     public KeyPair loadKeyPairWithActiveAlias(DidDocumentConfig config) {
-        // Get active key alias from metadata
-        String activeAlias = keyMetadataService.getActiveKeyMetadata()
-                .map(it.eng.dcp.common.model.KeyMetadata::getAlias)
-                .orElse(config.getKeystoreAlias());
+        return loadKeyPairWithActiveAlias(config, ParticipantContext.DEFAULT_ID);
+    }
 
+    /**
+     * Loads the active key pair for the specified participant, falling back to its configured alias.
+     *
+     * @param config the participant's keystore configuration
+     * @param participantContextId the owning participant context identifier
+     * @return the active key pair
+     */
+    public KeyPair loadKeyPairWithActiveAlias(DidDocumentConfig config, String participantContextId) {
+        String activeAlias = keyMetadataService.getActiveKeyMetadata(participantContextId)
+                .map(KeyMetadata::getAlias)
+                .orElse(config.getKeystoreAlias());
+        return loadKeyPair(config, activeAlias);
+    }
+
+    /**
+     * Loads the active key pair for a participant and initializes its key metadata on first use.
+     *
+     * <p>If the configured alias is absent from the keystore, a new DCP key pair is generated under that alias.
+     *
+     * @param config the participant's keystore configuration
+     * @param participantContextId the owning participant context identifier
+     * @return the active key pair
+     */
+    public KeyPair loadOrCreateKeyPair(DidDocumentConfig config, String participantContextId) {
+        return withKeystoreLock(config.getKeystorePath(),
+                () -> loadOrCreateKeyPairLocked(config, participantContextId));
+    }
+
+    private KeyPair loadOrCreateKeyPairLocked(DidDocumentConfig config, String participantContextId) {
+        return keyMetadataService.getActiveKeyMetadata(participantContextId)
+                .map(metadata -> loadKeyPair(config, metadata.getAlias()))
+                .orElseGet(() -> initializeParticipantKey(config, participantContextId));
+    }
+
+    /**
+     * Loads the key pair stored under the given alias, with caching.
+     *
+     * @param config DidDocumentConfig containing keystore details
+     * @param activeAlias alias of the key entry to load, for example the alias of a recently retired key
+     * @return The loaded KeyPair
+     */
+    public KeyPair loadKeyPair(DidDocumentConfig config, String activeAlias) {
         String cacheKey = config.getKeystorePath() + "::" + activeAlias;
         Instant now = Instant.now();
 
@@ -113,54 +161,92 @@ public class KeyService {
     }
 
     private KeyPair loadKeyPairFromP12(String resourcePath, String password, String alias) {
-        InputStream is = null;
         try {
-            // Check if this is a classpath resource
-            boolean isClasspathResource = resourcePath.startsWith("classpath:");
-            String normalizedPath = resourcePath;
-
-            if (isClasspathResource) {
-                // Strip 'classpath:' prefix
-                normalizedPath = normalizedPath.substring("classpath:".length());
-                // Strip leading '/' for classpath resources (ClassLoader expects no leading slash)
-                if (normalizedPath.startsWith("/")) {
-                    normalizedPath = normalizedPath.substring(1);
-                }
-                // Load from classpath only
-                is = getClassLoader().getResourceAsStream(normalizedPath);
-                if (is == null) {
-                    throw new RuntimeException("Classpath resource not found: " + normalizedPath);
-                }
-            } else {
-                // Filesystem path (absolute or relative) - do NOT strip leading slash
-                File file = new File(normalizedPath);
-                if (file.exists()) {
-                    is = new FileInputStream(file);
-                } else {
-                    // Fallback: try as classpath resource (strip leading slash if present)
-                    String classpathPath = normalizedPath.startsWith("/")
-                        ? normalizedPath.substring(1)
-                        : normalizedPath;
-                    is = getClassLoader().getResourceAsStream(classpathPath);
-                    if (is == null) {
-                        throw new RuntimeException("Resource not found in filesystem or classpath: " + normalizedPath);
-                    }
-                }
+            KeyStore keystore = loadExistingKeyStore(resourcePath, password);
+            if (!keystore.containsAlias(alias)) {
+                throw new IllegalStateException("Key alias '" + alias + "' was not found in the keystore");
             }
-
-            KeyStore keystore = KeyStore.getInstance("PKCS12");
-            keystore.load(is, password.toCharArray());
             PrivateKey privateKey = (PrivateKey) keystore.getKey(alias, password.toCharArray());
             Certificate cert = keystore.getCertificate(alias);
-            keyPair = new KeyPair(cert.getPublicKey(), privateKey);
-            return keyPair;
+            if (privateKey == null || cert == null) {
+                throw new IllegalStateException("Key alias '" + alias + "' does not contain a key pair");
+            }
+            return new KeyPair(cert.getPublicKey(), privateKey);
         } catch (Exception e) {
             throw new RuntimeException("Failed to load KeyPair from PKCS12", e);
-        } finally {
-            if (is != null) {
-                try { is.close(); } catch (Exception ignore) {}
-            }
         }
+    }
+
+    private KeyPair initializeParticipantKey(DidDocumentConfig config, String participantContextId) {
+        String initialAlias = config.getKeystoreAlias();
+        KeyStore keystore = loadKeyStoreForUpdate(config.getKeystorePath(), config.getKeystorePassword());
+        try {
+            if (!keystore.containsAlias(initialAlias)) {
+                rotateAndPersistKeyPairLocked(config.getKeystorePath(), config.getKeystorePassword(), initialAlias);
+            }
+            keyMetadataService.saveNewKeyMetadata(participantContextId, initialAlias);
+            return loadKeyPair(config, initialAlias);
+        } catch (KeyStoreException e) {
+            throw new IllegalStateException("Failed to initialize the participant signing key", e);
+        }
+    }
+
+    private KeyStore loadExistingKeyStore(String keystorePath, String password) throws Exception {
+        InputStream inputStream = openKeystore(keystorePath);
+        if (inputStream == null) {
+            throw new IOException("Keystore was not found at '" + keystorePath + "'");
+        }
+        try (InputStream stream = inputStream) {
+            KeyStore keystore = KeyStore.getInstance("PKCS12");
+            keystore.load(stream, password.toCharArray());
+            return keystore;
+        }
+    }
+
+    private KeyStore loadKeyStoreForUpdate(String keystorePath, String password) {
+        try {
+            InputStream inputStream = openKeystore(keystorePath);
+            KeyStore keystore = KeyStore.getInstance("PKCS12");
+            if (inputStream == null) {
+                keystore.load(null, password.toCharArray());
+                return keystore;
+            }
+            try (InputStream stream = inputStream) {
+                keystore.load(stream, password.toCharArray());
+            }
+            return keystore;
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to open PKCS12 keystore for update", e);
+        }
+    }
+
+    private InputStream openKeystore(String keystorePath) throws IOException {
+        Path writablePath = writableKeystorePath(keystorePath);
+        if (Files.isRegularFile(writablePath)) {
+            return Files.newInputStream(writablePath);
+        }
+        return getClassLoader().getResourceAsStream(classpathResourceName(keystorePath));
+    }
+
+    private Path writableKeystorePath(String keystorePath) {
+        if (!keystorePath.startsWith("classpath:")) {
+            return Path.of(keystorePath);
+        }
+        String resourcePath = classpathResourceName(keystorePath);
+        Path relativePath = Path.of(resourcePath).normalize();
+        if (relativePath.isAbsolute() || relativePath.startsWith("..")) {
+            throw new IllegalArgumentException("Classpath keystore overlay must stay under the working directory");
+        }
+        return Path.of(System.getProperty("user.dir")).resolve(relativePath);
+    }
+
+    private String classpathResourceName(String keystorePath) {
+        String resourcePath = keystorePath.startsWith("classpath:")
+                ? keystorePath.substring("classpath:".length()) : keystorePath;
+        while (resourcePath.startsWith("/")) {
+            resourcePath = resourcePath.substring(1);
+        }
+        return resourcePath;
     }
 
     /**
@@ -303,6 +389,13 @@ public class KeyService {
      * @param aliasPrefix  New key alias
      */
     public void rotateAndPersistKeyPair(String keystorePath, String password, String aliasPrefix) {
+        withKeystoreLock(keystorePath, () -> {
+            rotateAndPersistKeyPairLocked(keystorePath, password, aliasPrefix);
+            return null;
+        });
+    }
+
+    private void rotateAndPersistKeyPairLocked(String keystorePath, String password, String aliasPrefix) {
         log.debug("Starting key rotation: keystorePath={}, aliasPrefix={}", keystorePath, aliasPrefix);
         try {
             // Generate new EC key pair
@@ -311,24 +404,15 @@ public class KeyService {
             KeyPair newKeyPair = kpg.generateKeyPair();
             log.debug("Generated new EC key pair");
 
-            // Load existing keystore (keep KeyStore instance outside try block)
-            KeyStore ks = KeyStore.getInstance("PKCS12");
+            KeyStore ks = loadKeyStoreForUpdate(keystorePath, password);
             String subjectDn = "CN=DidKey"; // fallback subject
-            try (FileInputStream fis = new FileInputStream(keystorePath)) {
-                ks.load(fis, password.toCharArray());
-                log.debug("Loaded keystore from {}", keystorePath);
-                // Try to get the active alias from metadata or fallback to first alias
-                String activeAlias = null;
-                Enumeration<String> aliases = ks.aliases();
-                if (aliases.hasMoreElements()) {
-                    activeAlias = aliases.nextElement();
-                }
-                if (activeAlias != null) {
-                    Certificate existingCert = ks.getCertificate(activeAlias);
-                    if (existingCert instanceof X509Certificate x509) {
-                        subjectDn = x509.getSubjectX500Principal().getName();
-                        log.debug("Preserved subject DN from existing certificate: {}", subjectDn);
-                    }
+            Enumeration<String> aliases = ks.aliases();
+            if (aliases.hasMoreElements()) {
+                String existingAlias = aliases.nextElement();
+                Certificate existingCert = ks.getCertificate(existingAlias);
+                if (existingCert instanceof X509Certificate x509) {
+                    subjectDn = x509.getSubjectX500Principal().getName();
+                    log.debug("Preserved subject DN from existing certificate: {}", subjectDn);
                 }
             }
             // Generate self-signed certificate with preserved subject
@@ -339,11 +423,8 @@ public class KeyService {
             // Add new key/cert to keystore
             ks.setKeyEntry(aliasPrefix, newKeyPair.getPrivate(), password.toCharArray(), new Certificate[]{cert});
             log.debug("Added new key entry to keystore under alias: {}", aliasPrefix);
-            // Write updated keystore back to file
-            try (FileOutputStream fos = new FileOutputStream(keystorePath)) {
-                ks.store(fos, password.toCharArray());
-                log.debug("Stored updated keystore to {}", keystorePath);
-            }
+            storeKeyStore(ks, keystorePath, password);
+            log.debug("Stored updated keystore to {}", keystorePath);
         } catch (Exception e) {
             log.error("Failed to rotate and persist KeyPair: {}", e.getMessage(), e);
             auditPublisher.publishEvent(
@@ -354,6 +435,32 @@ public class KeyService {
                     aliasPrefix, Map.of("error", e.getMessage(),
                             "success", false));
             throw new RuntimeException("Failed to rotate and persist KeyPair", e);
+        }
+    }
+
+    private void storeKeyStore(KeyStore keystore, String keystorePath, String password) throws Exception {
+        Path target = writableKeystorePath(keystorePath).toAbsolutePath();
+        Path parent = target.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        String prefix = target.getFileName().toString();
+        if (prefix.length() < 3) {
+            prefix = "dcp-" + prefix;
+        }
+        Path temporaryPath = Files.createTempFile(parent, prefix, ".tmp");
+        try {
+            try (OutputStream outputStream = Files.newOutputStream(temporaryPath)) {
+                keystore.store(outputStream, password.toCharArray());
+            }
+            try {
+                Files.move(temporaryPath, target, StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temporaryPath, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporaryPath);
         }
     }
 
@@ -396,17 +503,36 @@ public class KeyService {
      * @param exitingAlias The existing alias to base the new alias on
      * @return The new key alias
      */
-    @Transactional
     public String rotateKeyAndUpdateMetadata(String keystorePath, String password, String exitingAlias) {
-        // Generate a unique alias for the new key
+        DidDocumentConfig config = DidDocumentConfig.builder()
+                .keystorePath(keystorePath)
+                .keystorePassword(password)
+                .keystoreAlias(exitingAlias)
+                .build();
+        return rotateKeyAndUpdateMetadata(config, ParticipantContext.DEFAULT_ID);
+    }
+
+    /**
+     * Rotates a participant's signing key and updates its scoped key metadata.
+     *
+     * @param config the participant's keystore configuration
+     * @param participantContextId the owning participant context identifier
+     * @return the alias of the new key
+     */
+    public String rotateKeyAndUpdateMetadata(DidDocumentConfig config, String participantContextId) {
+        return withKeystoreLock(config.getKeystorePath(),
+                () -> rotateKeyAndUpdateMetadataLocked(config, participantContextId));
+    }
+
+    private String rotateKeyAndUpdateMetadataLocked(DidDocumentConfig config, String participantContextId) {
+        loadOrCreateKeyPairLocked(config, participantContextId);
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
-        String alias = exitingAlias + "-" + timestamp + "-" + randomUUID().toString().substring(0, 8);
+        String alias = config.getKeystoreAlias() + "-" + timestamp + "-" + randomUUID().toString().substring(0, 8);
 
         // Rotate and persist the new key
-        rotateAndPersistKeyPair(keystorePath, password, alias);
+        rotateAndPersistKeyPairLocked(config.getKeystorePath(), config.getKeystorePassword(), alias);
 
-        // Update key metadata in MongoDB
-        keyMetadataService.saveNewKeyMetadata(alias);
+        keyMetadataService.saveNewKeyMetadata(participantContextId, alias);
 
         // Invalidate cache to ensure fresh keys are loaded
         invalidateAllCache();
@@ -419,6 +545,31 @@ public class KeyService {
                 alias, null);
 
         return alias;
+    }
+
+    private <T> T withKeystoreLock(String keystorePath, Supplier<T> operation) {
+        Path keystoreFile = writableKeystorePath(keystorePath).toAbsolutePath().normalize();
+        Path fileName = keystoreFile.getFileName();
+        if (fileName == null) {
+            throw new IllegalArgumentException("DCP keystore path must name a file");
+        }
+        ReentrantLock processLock = KEYSTORE_LOCKS.computeIfAbsent(keystoreFile, ignored -> new ReentrantLock());
+        processLock.lock();
+        try {
+            Path parent = keystoreFile.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Path lockFile = keystoreFile.resolveSibling(fileName + ".lock");
+            try (FileChannel channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                 FileLock lock = channel.lock()) {
+                return operation.get();
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to lock DCP keystore '" + keystorePath + "'", e);
+        } finally {
+            processLock.unlock();
+        }
     }
 
     // For testability: allow mocking the classloader

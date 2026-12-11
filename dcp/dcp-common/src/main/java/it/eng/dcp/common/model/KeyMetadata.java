@@ -1,5 +1,6 @@
 package it.eng.dcp.common.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
@@ -26,6 +27,11 @@ public class KeyMetadata {
 
     @Id
     private String id;
+
+    @JsonIgnore
+    @NotNull
+    private String participantContextId;
+
     @NotNull
     private String alias;
     private Instant createdAt;
@@ -48,6 +54,17 @@ public class KeyMetadata {
 
         public Builder id(String id) {
             metadata.id = id;
+            return this;
+        }
+
+        /**
+         * Sets the identifier of the participant context that owns this key metadata record.
+         *
+         * @param participantContextId the owning participant context identifier
+         * @return this builder
+         */
+        public Builder participantContextId(String participantContextId) {
+            metadata.participantContextId = participantContextId;
             return this;
         }
 

@@ -1,11 +1,16 @@
 package it.eng.tools.util;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
-import it.eng.dcp.common.config.BaseDidDocumentConfiguration;
+import com.sun.net.httpserver.HttpServer;
+import it.eng.dcp.common.config.DcpProperties;
+import it.eng.dcp.common.participant.ParticipantContext;
+import it.eng.dcp.common.participant.ParticipantContextProvider;
+import it.eng.dcp.common.participant.ParticipantState;
+import it.eng.dcp.common.participant.SigningKeyReference;
 import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
+import it.eng.tools.auth.ConnectorCredentialProvider;
+import it.eng.tools.auth.M2mTokenCache;
+import it.eng.tools.auth.M2mTokenUnavailableException;
+import it.eng.tools.auth.keycloak.KeycloakAuthenticationService;
 import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,17 +19,21 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import it.eng.tools.auth.AuthenticationCache;
-import it.eng.tools.auth.ConnectorCredentialProvider;
-import it.eng.tools.auth.M2mTokenCache;
-import it.eng.tools.auth.internal.InternalServiceTokenIssuer;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.net.InetSocketAddress;
 import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * Unit tests for CredentialUtils.
@@ -46,37 +55,188 @@ import static org.junit.jupiter.api.Assertions.*;
 class CredentialUtilsTest {
 
     @Mock
-    private AuthenticationCache authenticationCache;
-    @Mock
     private M2mTokenCache m2mTokenCache;
     @Mock
     private ObjectProvider<ConnectorCredentialProvider> connectorCredentialProviderObjectProvider;
     @Mock
-    private ObjectProvider<InternalServiceTokenIssuer> internalServiceTokenIssuerObjectProvider;
-    @Mock
     private ConnectorCredentialProvider connectorCredentialProvider;
     @Mock
-    private InternalServiceTokenIssuer internalServiceTokenIssuer;
+    private ObjectProvider<KeycloakAuthenticationService> keycloakServiceObjectProvider;
+    @Mock
+    private KeycloakAuthenticationService keycloakAuthenticationService;
 
     @Mock
     private SelfIssuedIdTokenService selfIssuedIdTokenService;
     @Mock
-    private BaseDidDocumentConfiguration didDocumentConfig;
+    private ParticipantContextProvider participantContextProvider;
 
     private CredentialUtils credentialUtils;
     private Method normalizeUrlMethod;
+    private DcpProperties dcpProperties;
 
     @BeforeEach
     void setUp() throws Exception {
-        // Create a minimal CredentialUtils instance
-        OkHttpClient okHttpClient = new OkHttpClient();
-        credentialUtils = new CredentialUtils(okHttpClient, selfIssuedIdTokenService, didDocumentConfig,
-                authenticationCache, m2mTokenCache,
-                connectorCredentialProviderObjectProvider, internalServiceTokenIssuerObjectProvider);
+        dcpProperties = new DcpProperties();
+        credentialUtils = new CredentialUtils(new OkHttpClient(), selfIssuedIdTokenService,
+                participantContextProvider, dcpProperties,
+                m2mTokenCache, connectorCredentialProviderObjectProvider, keycloakServiceObjectProvider);
 
         // Get access to the private normalizeUrl method using reflection
         normalizeUrlMethod = CredentialUtils.class.getDeclaredMethod("normalizeUrl", String.class);
         normalizeUrlMethod.setAccessible(true);
+    }
+
+    @Test
+    @DisplayName("path mode resolves the remote DID document below the participant route")
+    void pathModeResolvesParticipantDidDocumentFromTargetUrl() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext localParticipant = new ParticipantContext("default", "did:web:connector.example",
+                new SigningKeyReference("keys.p12", "connector"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(localParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(localParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("signed-token");
+
+        AtomicReference<String> resolvedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/engineering-b/did.json", exchange -> {
+            resolvedPath.set(exchange.getRequestURI().getPath());
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d:engineering-b"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer signed-token", authorization);
+            assertEquals("/engineering-b/did.json", resolvedPath.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("fixed mode resolves the remote root DID document regardless of target path")
+    void fixedModeResolvesRootDidDocumentForTargetWithPath() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.FIXED);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext localParticipant = new ParticipantContext("default", "did:web:connector.example",
+                new SigningKeyReference("keys.p12", "connector"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(localParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(localParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("signed-token");
+        AtomicReference<String> requestedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requestedPath.set(exchange.getRequestURI().getPath());
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer signed-token", authorization);
+            assertEquals("/.well-known/did.json", requestedPath.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("path mode does not use a host DID when a participant DID cannot be resolved")
+    void pathModeDoesNotFallBackToHostDidForParticipantTarget() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        when(connectorCredentialProviderObjectProvider.getIfAvailable()).thenReturn(connectorCredentialProvider);
+        when(m2mTokenCache.getOrFetch(ArgumentMatchers.eq("connector-m2m"), ArgumentMatchers.any()))
+                .thenReturn("provider-token");
+        AtomicReference<String> requestedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requestedPath.set(exchange.getRequestURI().getPath());
+            if ("/engineering-b/did.json".equals(requestedPath.get())) {
+                exchange.sendResponseHeaders(404, -1);
+            } else {
+                byte[] body = """
+                        {"id":"did:web:127.0.0.1%%3A%d"}
+                        """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer provider-token", authorization);
+            assertEquals("/engineering-b/did.json", requestedPath.get());
+            verifyNoInteractions(selfIssuedIdTokenService);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("path mode resolves a remote host-only DID from its root document")
+    void pathModeResolvesRemoteHostOnlyDid() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext localParticipant = new ParticipantContext("default", "did:web:connector.example",
+                new SigningKeyReference("keys.p12", "connector"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(localParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(localParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("signed-token");
+        AtomicReference<String> requestedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requestedPath.set(exchange.getRequestURI().getPath());
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String targetUrl = "http://127.0.0.1:%d/transfers/request".formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer signed-token", authorization);
+            assertEquals("/.well-known/did.json", requestedPath.get());
+            verify(selfIssuedIdTokenService).createStsCompatibleToken(
+                    "did:web:127.0.0.1%3A" + server.getAddress().getPort(), localParticipant, new String[0]);
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test
@@ -314,29 +474,6 @@ class CredentialUtilsTest {
     }
 
     @Test
-    @DisplayName("Get API credentials - returns basic auth")
-    void getAPICredentials_returnsBasicAuth() {
-        // Act
-        String credentials = credentialUtils.getAPICredentials();
-
-        // Assert
-        assertNotNull(credentials);
-        assertTrue(credentials.startsWith("Bearer "));
-    }
-
-//    @Test
-//    @DisplayName("Get connector credentials without DCP services - fallback to basic auth")
-    void getConnectorCredentials_noDcpServices_fallbackToBasicAuth() {
-        // Act
-        String credentials = credentialUtils.getConnectorCredentials();
-
-        // Assert
-        assertNotNull(credentials);
-        assertTrue(credentials.startsWith("Bearer "));
-    }
-
-    //// develop
-    @Test
     @DisplayName("getConnectorCredentials: should use the INTERNAL-mode provider/cache path when present")
     void getConnectorCredentials_providerPresent_usesCache() {
         when(connectorCredentialProviderObjectProvider.getIfAvailable()).thenReturn(connectorCredentialProvider);
@@ -346,13 +483,15 @@ class CredentialUtilsTest {
         String result = credentialUtils.getConnectorCredentials();
 
         assertEquals("Bearer m2m-token", result);
+        verifyNoInteractions(keycloakServiceObjectProvider);
     }
 
     @Test
-    @DisplayName("getConnectorCredentials: should fall back to Keycloak cache when provider is absent")
-    void getConnectorCredentials_providerAbsent_fallsBackToKeycloak() {
+    @DisplayName("getConnectorCredentials: should use the Keycloak platform token when the INTERNAL provider is absent")
+    void getConnectorCredentials_providerAbsent_usesKeycloak() {
         when(connectorCredentialProviderObjectProvider.getIfAvailable()).thenReturn(null);
-        when(authenticationCache.getToken("ROLE_CONNECTOR")).thenReturn("keycloak-token");
+        when(keycloakServiceObjectProvider.getIfAvailable()).thenReturn(keycloakAuthenticationService);
+        when(keycloakAuthenticationService.getConnectorToken()).thenReturn("keycloak-token");
 
         String result = credentialUtils.getConnectorCredentials();
 
@@ -360,12 +499,13 @@ class CredentialUtilsTest {
     }
 
     @Test
-    @DisplayName("getConnectorCredentials: should fall back to Keycloak when provider is present but yields no token")
+    @DisplayName("getConnectorCredentials: should fall back to Keycloak when the provider is present but yields no token")
     void getConnectorCredentials_providerPresentButNoToken_fallsBackToKeycloak() {
         when(connectorCredentialProviderObjectProvider.getIfAvailable()).thenReturn(connectorCredentialProvider);
         when(m2mTokenCache.getOrFetch(ArgumentMatchers.eq("connector-m2m"), ArgumentMatchers.any()))
                 .thenReturn(null);
-        when(authenticationCache.getToken("ROLE_CONNECTOR")).thenReturn("keycloak-token");
+        when(keycloakServiceObjectProvider.getIfAvailable()).thenReturn(keycloakAuthenticationService);
+        when(keycloakAuthenticationService.getConnectorToken()).thenReturn("keycloak-token");
 
         String result = credentialUtils.getConnectorCredentials();
 
@@ -373,52 +513,44 @@ class CredentialUtilsTest {
     }
 
     @Test
-    @DisplayName("getAPICredentials: should use the INTERNAL-mode issuer/cache path when present")
-    void getAPICredentials_issuerPresent_usesCache() {
-        when(internalServiceTokenIssuerObjectProvider.getIfAvailable()).thenReturn(internalServiceTokenIssuer);
-        when(m2mTokenCache.getOrFetch(ArgumentMatchers.eq("internal-api"), ArgumentMatchers.any()))
-                .thenReturn("internal-token");
+    @DisplayName("getConnectorCredentials: should propagate a failed Keycloak token request instead of returning null")
+    void getConnectorCredentials_keycloakFailure_throws() {
+        when(connectorCredentialProviderObjectProvider.getIfAvailable()).thenReturn(null);
+        when(keycloakServiceObjectProvider.getIfAvailable()).thenReturn(keycloakAuthenticationService);
+        when(keycloakAuthenticationService.getConnectorToken())
+                .thenThrow(new M2mTokenUnavailableException("Token request failed with HTTP 401 (invalid_client)"));
 
-        String result = credentialUtils.getAPICredentials();
-
-        assertEquals("Bearer internal-token", result);
+        assertThrows(M2mTokenUnavailableException.class, () -> credentialUtils.getConnectorCredentials());
     }
 
     @Test
-    @DisplayName("getAPICredentials: should fall back to Keycloak cache when issuer is absent")
-    void getAPICredentials_issuerAbsent_fallsBackToKeycloak() {
-        when(internalServiceTokenIssuerObjectProvider.getIfAvailable()).thenReturn(null);
-        when(authenticationCache.getToken("ROLE_ADMIN")).thenReturn("keycloak-admin-token");
+    @DisplayName("getConnectorCredentials: should return null when no credential source is configured")
+    void getConnectorCredentials_noSource_returnsNull() {
+        when(connectorCredentialProviderObjectProvider.getIfAvailable()).thenReturn(null);
+        when(keycloakServiceObjectProvider.getIfAvailable()).thenReturn(null);
 
-        String result = credentialUtils.getAPICredentials();
-
-        assertEquals("Bearer keycloak-admin-token", result);
+        assertNull(credentialUtils.getConnectorCredentials());
     }
 
     @Test
-    @DisplayName("getAPICredentials: should fall back to Keycloak when issuer is present but yields no token")
-    void getAPICredentials_issuerPresentButNoToken_fallsBackToKeycloak() {
-        when(internalServiceTokenIssuerObjectProvider.getIfAvailable()).thenReturn(internalServiceTokenIssuer);
-        when(m2mTokenCache.getOrFetch(ArgumentMatchers.eq("internal-api"), ArgumentMatchers.any()))
-                .thenReturn(null);
-        when(authenticationCache.getToken("ROLE_ADMIN")).thenReturn("keycloak-admin-token");
+    @DisplayName("invalidateCachedCredentials: should evict only the connector-m2m slot when Keycloak is not active")
+    void invalidateCachedCredentials_evictsConnectorSlot() {
+        when(keycloakServiceObjectProvider.getIfAvailable()).thenReturn(null);
 
-        String result = credentialUtils.getAPICredentials();
-
-        assertEquals("Bearer keycloak-admin-token", result);
-    }
-
-    @Test
-    @DisplayName("invalidateCachedCredentials: should evict both the connector-m2m and internal-api cache slots")
-    void invalidateCachedCredentials_evictsBothSlots() {
         credentialUtils.invalidateCachedCredentials();
 
         verify(m2mTokenCache).invalidate("connector-m2m");
-        verify(m2mTokenCache).invalidate("internal-api");
+        verifyNoMoreInteractions(m2mTokenCache);
+    }
+
+    @Test
+    @DisplayName("invalidateCachedCredentials: should also evict the KEYCLOAK entry in Keycloak mode")
+    void invalidateCachedCredentials_evictsKeycloakEntry() {
+        when(keycloakServiceObjectProvider.getIfAvailable()).thenReturn(keycloakAuthenticationService);
+
+        credentialUtils.invalidateCachedCredentials();
+
+        verify(m2mTokenCache).invalidate("connector-m2m");
+        verify(keycloakAuthenticationService).invalidateConnectorToken();
     }
 }
-
-
-
-
-

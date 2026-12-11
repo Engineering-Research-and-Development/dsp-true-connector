@@ -30,8 +30,9 @@ public class TenantCreateRequest {
 
     private String description;
 
-    @NotNull
     private String participantId;
+
+    private String realm;
 
     private boolean automaticNegotiation;
 
@@ -53,11 +54,22 @@ public class TenantCreateRequest {
      * @return the tenant built from tenant-shaped fields only
      */
     public Tenant toTenant() {
+        return toTenant(participantId);
+    }
+
+    /**
+     * Converts this request to a plain tenant model using the given participant ID.
+     *
+     * @param resolvedParticipantId the participant ID to assign to the tenant
+     * @return the tenant built from tenant-shaped fields only
+     */
+    public Tenant toTenant(String resolvedParticipantId) {
         return Tenant.Builder.newInstance()
                 .id(id)
                 .name(name)
                 .description(description)
-                .participantId(participantId)
+                .participantId(resolvedParticipantId)
+                .realm(realm)
                 .automaticNegotiation(automaticNegotiation)
                 .automaticTransfer(automaticTransfer)
                 .enabled(enabled)
@@ -141,6 +153,17 @@ public class TenantCreateRequest {
          */
         public Builder participantId(String participantId) {
             request.participantId = participantId;
+            return this;
+        }
+
+        /**
+         * Sets the optional Keycloak realm.
+         *
+         * @param realm the Keycloak realm
+         * @return this builder
+         */
+        public Builder realm(String realm) {
+            request.realm = realm;
             return this;
         }
 
